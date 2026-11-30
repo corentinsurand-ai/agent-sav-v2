@@ -2823,13 +2823,32 @@ function convDuContact(tel) {
    que la dernière lecture arrive. */
 function cleConvDe(c) {
   var ct = (c && c.contact) || {};
-  return String(c.canal || "") + "|" + String(ct.tel || ct.email || c.entreprise || (c && c.id) || "");
+  /* V190 : clé SANS le préfixe canal — le canal d'une conv CHANGE au fil du
+     chargement (fusionnerFil le recalcule depuis le dernier message : WhatsApp
+     ↔ Email), ce qui changeait la clé et PERDAIT le non lu / la lecture locale
+     au rechargement. La clé est désormais l'identifiant contact, stable. */
+  return String(ct.tel || ct.email || (c && c.entreprise) || (c && c.id) || "");
+}
+function clesConvDeAnciennes(c) {
+  var ct = (c && c.contact) || {};
+  var k = String(ct.tel || ct.email || (c && c.entreprise) || (c && c.id) || "");
+  return ["WhatsApp|" + k, "Email|" + k];
 }
 function lecturesStockees() {
   try { return JSON.parse(localStorage.getItem("umob_lus") || "{}") || {}; } catch (e) { return {}; }
 }
 function lectureStockeeDe(c) {
-  var e = lecturesStockees()[cleConvDe(c)];
+  var L = lecturesStockees();
+  var e = L[cleConvDe(c)];
+  /* V190 : migration — les lectures d'avant V190 étaient stockées avec le
+     préfixe canal : on les retrouve sous les anciennes clés. */
+  if (!e || !e.ts) {
+    var anc = clesConvDeAnciennes(c);
+    for (var i = 0; i < anc.length; i++) {
+      var e2 = L[anc[i]];
+      if (e2 && e2.ts && (!e || e2.ts > e.ts)) e = e2;
+    }
+  }
   return (e && e.ts) || 0;
 }
 /* v155 : persistance de l'état NON LU (localStorage umob_nonlus, clé = cleConvDe)
@@ -2839,7 +2858,16 @@ function nonLusStockes() {
   try { return JSON.parse(localStorage.getItem("umob_nonlus") || "{}") || {}; } catch (e) { return {}; }
 }
 function nonLuStockeDe(c) {
-  var e = nonLusStockes()[cleConvDe(c)];
+  var N = nonLusStockes();
+  var e = N[cleConvDe(c)];
+  /* V190 : migration depuis les anciennes clés avec préfixe canal. */
+  if (typeof e !== "number") {
+    var anc = clesConvDeAnciennes(c);
+    for (var i = 0; i < anc.length; i++) {
+      var e2 = N[anc[i]];
+      if (typeof e2 === "number" && (typeof e !== "number" || e2 > e)) e = e2;
+    }
+  }
   return typeof e === "number" ? e : 0;
 }
 function marquerLecture(c) {
@@ -7530,6 +7558,7 @@ renduListe(); renduFil(); renduMesCycles(); initVolets(); majBadgeNouveaux(); ma
 </script>
 </body>
 </html>
+
 
 
 
