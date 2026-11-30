@@ -6712,7 +6712,8 @@ function chargerActions(base, jeton, cb, mode) {  /* C18-RT : cb + mode "auto" p
             var tsDerVu = derVu && derVu.ts ? new Date(derVu.ts).getTime() : 0;
             var tsVu = h ? new Date(h).getTime() : 0;
             var tnlV = toutNonLuTs();
-            if ((!tsDerVu || (tsVu && tsVu >= tsDerVu)) && (!tnlV || !tsVu || tsVu > tnlV)) { if (!cVu.lu) { cVu.lu = true; nVu++; } }
+            var nlV = nonLuStockeDe(cVu);   /* V190 : non lu PERSONNEL (umob_nonlus) — prime sur toute lecture antérieure, même partagée : le rejeu ne doit PAS effacer un « Marquer comme non lu » récent. */
+            if ((!tsDerVu || (tsVu && tsVu >= tsDerVu)) && (!tnlV || !tsVu || tsVu > tnlV) && (!nlV || tsVu > nlV)) { if (!cVu.lu) { cVu.lu = true; nVu++; } }
           }
         } else if (typ === "lu") {
           /* C35-LU-PARTAGE-2 : action "lu" persistée à l'ouverture d'une conv →
@@ -6727,7 +6728,8 @@ function chargerActions(base, jeton, cb, mode) {  /* C18-RT : cb + mode "auto" p
               var derL = (cL.fil && cL.fil[cL.fil.length - 1]) || null;
               var tsDerL = derL && derL.ts ? new Date(derL.ts).getTime() : 0;
               var tnlL = toutNonLuTs();
-              if ((!tsDerL || tsLu >= tsDerL) && (!tnlL || tsLu > tnlL)) { if (!cL.lu) { cL.lu = true; nVu++; } }
+              var nlL = nonLuStockeDe(cL);   /* V190 : non lu personnel prime sur les lectures partagées antérieures */
+              if ((!tsDerL || tsLu >= tsDerL) && (!tnlL || tsLu > tnlL) && (!nlL || tsLu > nlL)) { if (!cL.lu) { cL.lu = true; nVu++; } }
             }
           }
         } else if (typ === "non_lu") {
@@ -7519,7 +7521,7 @@ function notifierSysteme(convs) {
    ex. superviseur sur son propre n°) n'est plus écrasé par le contact
    principal de la société accroché au mauvais téléphone, et le nom de ligne
    vient de la colonne « Contact principal » du Sheet. */
-var VER_FRONT = 'V189 · Koenig · Cc emails';
+var VER_FRONT = 'V190 · Koenig · non lu persistant';
 try { var bv = document.getElementById('badge-ver'); if (bv) bv.textContent = VER_FRONT; } catch (e) {}
 majEquipe(); majSaisieC2();
 majBadgeAuth(); majBadgeAuto(); verifierSession();
