@@ -24,7 +24,7 @@
 // 500 config manquante ; 502 erreur SMTP.
 // ============================================================================
 
-var VERSION = 'C5-ENV-5';   /* v133 : from_nom = nom du compte de la session */
+var VERSION = 'C5-ENV-6';   /* V189 : champ cc */   /* v133 : from_nom = nom du compte de la session */
 var SCHEMA = 'agent_sav';
 var smtp = require('../lib/smtp');
 
@@ -119,6 +119,7 @@ module.exports = async function handler(req, res) {
   var sujet = String((corps && corps.sujet) || '').trim();
   var texte = String((corps && corps.texte) || '').trim();
   var html = String((corps && corps.html) || '').trim();   // C5-ENV-2 : corps HTML (signature logo)
+  var cc = String((corps && corps.cc) || '').trim();   // V189 : copies (Cc) facultatives
 
   // C5-ENV-4 : pièces jointes {nom, type, donnees(base64)} → multipart/mixed
   var pjBrut = (corps && corps.pj) || [];
@@ -143,6 +144,10 @@ module.exports = async function handler(req, res) {
 
   if (!a) return res.status(400).json({ ok: false, erreur: 'a requis (adresse email du client)' });
   if (!emailValide(a)) return res.status(400).json({ ok: false, erreur: 'a doit etre une adresse email valide' });
+  var ccListe = cc ? cc.split(/[,;\s]+/).map(function (x) { return x.trim(); }).filter(function (x) { return x; }) : [];
+  for (var icc = 0; icc < ccListe.length; icc++) {
+    if (!emailValide(ccListe[icc])) return res.status(400).json({ ok: false, erreur: 'cc : adresse invalide (' + ccListe[icc] + ')' });
+  }
   if (!texte) return res.status(400).json({ ok: false, erreur: 'texte requis' });
   if (!sujet) sujet = 'Message de votre service U\'mob';
   if (texte.length > 50000) return res.status(400).json({ ok: false, erreur: 'texte trop long (max 50000 caracteres)' });
@@ -163,6 +168,7 @@ module.exports = async function handler(req, res) {
       host: host, port: env('SMTP_PORT') || 465,
       user: user, pass: pass,
       de: de, a: a, sujet: sujet, texte: texte, html: html || undefined,
+      cc: ccListe.length ? ccListe : undefined,   // V189 : copies (Cc)
       pj: pj.length ? pj : undefined   // C5-ENV-4 : pièces jointes → multipart/mixed
     });
   } catch (e) {

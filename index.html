@@ -1182,6 +1182,8 @@
       <div class="barre" id="barre-objet" style="display:none;">
         <span class="lab" style="flex:0 0 auto;white-space:nowrap;">Objet :</span>
         <input id="nv-objet" placeholder="Objet du message (pré-rempli depuis le mail du client — modifiable)" oninput="sujetEnvoiModifie()" />
+        <span class="lab" style="flex:0 0 auto;white-space:nowrap;" title="Copie carbone — le client voit les adresses en Cc">Cc :</span>
+        <input id="nv-cc" placeholder="Copie (facultatif, ex : sav@umob.fr — plusieurs séparées par une virgule)" style="flex:0 0 230px;" />
       </div>
       <div class="barre">
         <textarea id="nv-msg" rows="1" placeholder="Écrire au client… — Entrée : nouvelle ligne, Ctrl+Entrée : envoyer" onkeydown="if(event.key==='Enter'&&!event.shiftKey&&(event.ctrlKey||event.metaKey)){event.preventDefault();envoyerMessage();}" oninput="majHauteurSaisie()"></textarea>
@@ -3737,6 +3739,13 @@ function majBarreObjet() {
   var c = convParId(SELID);
   var etat = c ? SUJET_ENVOI[c.id] : null;
   if (!etat || etat.auto) inp.value = objetAutoDe(c);   // auto tant que non modifié
+  /* V189 : le Cc se réinitialise quand on change de conversation (il est
+     propre à chaque envoi, pas mémorisé par conversation). */
+  var ccI = document.getElementById("nv-cc");
+  if (ccI) {
+    var cid = c ? String(c.id) : "";
+    if (ccI.getAttribute("data-conv") !== cid) { ccI.value = ""; ccI.setAttribute("data-conv", cid); }
+  }
 }
 function sujetEnvoiModifie() {
   var c = convParId(SELID); if (!c) return;
@@ -3991,6 +4000,7 @@ function envoyerModeleWa(nomModele) {
   var h = new Date().toTimeString().slice(0, 5);
   // C5-ENV-2 : objet de réponse (RE: pré-rempli, modifiable) + signature HTML
   var sujet = sujetCourant(c);
+  var ccBrut = ((document.getElementById("nv-cc") || {}).value || "").trim();   /* V189 : Cc facultatif */
   var sig = SIGNATURE.actif ? SIGNATURE : null;
   var texteFinal = sig ? (v + "\n\n-- \n" + signatureTexte(sig)) : v;
   var htmlFinal = sig ? corpsHtmlEmail(v, sig) : null;
@@ -4000,6 +4010,7 @@ function envoyerModeleWa(nomModele) {
     body: JSON.stringify(Object.assign(
 
       { jeton: secret, a: mail, sujet: sujet, texte: texteFinal },
+      ccBrut ? { cc: ccBrut } : {},   /* V189 : copies (Cc) */
       htmlFinal ? { html: htmlFinal } : {},
       PJ_BROUILLON.length ? { pj: PJ_BROUILLON.map(function (p) { return { nom: p.nom, type: p.type, donnees: p.donnees }; }) } : {}   /* v127 : PJ du brouillon → multipart/mixed */
     ))
@@ -7508,7 +7519,7 @@ function notifierSysteme(convs) {
    ex. superviseur sur son propre n°) n'est plus écrasé par le contact
    principal de la société accroché au mauvais téléphone, et le nom de ligne
    vient de la colonne « Contact principal » du Sheet. */
-var VER_FRONT = 'V188 · Koenig · carnet corrigé';
+var VER_FRONT = 'V189 · Koenig · Cc emails';
 try { var bv = document.getElementById('badge-ver'); if (bv) bv.textContent = VER_FRONT; } catch (e) {}
 majEquipe(); majSaisieC2();
 majBadgeAuth(); majBadgeAuto(); verifierSession();
