@@ -20,7 +20,7 @@
 var imap = require('../lib/imap');
 var mail = require('../lib/mail');
 
-var VERSION = 'C5.3-PJ-5';
+var VERSION = 'C5.3-PJ-6';
 var MAX_PAR_RUN = 25;   /* v46: rattrapage plus rapide (25/run) */
 
 function urlSupabase(chemin) {
@@ -173,7 +173,7 @@ async function rattraperPieces(user, pass, host, heures) {
         var m = mail.parseMessage(brutMsg);
         if (!m.message_id) continue;
         resultat.examines++;
-        if (resultat.details.length < 40) resultat.details.push({ from: String(m.from_addr || '').slice(0, 40), sujet: String(m.sujet || '').slice(0, 50), pieces: (m.pieces || []).length });
+        if (resultat.details.length < 40) resultat.details.push({ from: String(m.from_addr || '').slice(0, 40), sujet: String(m.sujet || '').slice(0, 50), pieces: (m.pieces || []).length, ignorees: (m.pieces_ignorees || []).map(function (x) { return { nom: x.nom.slice(0, 60), type: x.type, mo: Math.round(x.taille_b64 / 1330000) }; }) });
         if (!Array.isArray(m.pieces) || !m.pieces.length) { resultat.sans_pieces++; continue; }
         var rB = await fetch(urlSupabase('emails?select=id,brut&message_id=eq.' + encodeURIComponent(m.message_id)), { headers: teteSupa() });
         if (!rB.ok) { resultat.erreurs++; continue; }
