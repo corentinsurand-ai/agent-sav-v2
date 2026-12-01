@@ -20,7 +20,7 @@
 var imap = require('../lib/imap');
 var mail = require('../lib/mail');
 
-var VERSION = 'C5.3-PJ-3';
+var VERSION = 'C5.3-PJ-4';
 var MAX_PAR_RUN = 25;   /* v46: rattrapage plus rapide (25/run) */
 
 function urlSupabase(chemin) {
@@ -96,7 +96,10 @@ async function uploaderPieces(messageId, pieces) {
     var p = pieces[i];
     /* v191b : image inline cid: minuscule = logo de signature → écartée.
        Une vraie photo (même inline) dépasse ~15 Ko. */
-    if (p.cid && String(p.b64).length < 267000) continue;   /* v191c : logos de signature (quelques dizaines de Ko) écartés ; vraies photos conservées */
+    /* v191d : les images inline cid: nommées image00X.png (convention Outlook
+       pour les logos de signature — parfois >200 Ko avec QR) sont écartées.
+       Une vraie pièce cliente garde son nom d'origine (IMG_xxxx.jpg, PDF…). */
+    if (p.cid && /^image\d{3}\.(png|gif|jpg|jpeg)$/i.test(String(p.nom || ''))) continue;
     var nomF = String((p && p.nom) || ('piece-' + (i + 1))).replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 120) || ('piece-' + (i + 1));
     var chemin = 'mails/' + idChemin + '/' + (i + 1) + '-' + nomF;
     try {
