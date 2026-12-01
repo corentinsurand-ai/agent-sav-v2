@@ -1,4 +1,4 @@
-// ============================================================================
+successfully downloaded text file (SHA: e6667587f83878001ac1b8a7f8b498085b538421)// ============================================================================
 // Agent SAV U'mob v2 — C5.2 : /api/emails — Email entrant + lecture, UNE route
 //
 //   POLLING (cron-job.org, ~2 min) : GET /api/emails?secret=...&poll=1
@@ -20,7 +20,7 @@
 var imap = require('../lib/imap');
 var mail = require('../lib/mail');
 
-var VERSION = 'C5.3-PJ-7';
+var VERSION = 'C5.3-PJ-8';
 var MAX_PAR_RUN = 25;   /* v46: rattrapage plus rapide (25/run) */
 
 function urlSupabase(chemin) {
@@ -153,7 +153,7 @@ async function purgerFaussesPieces() {
 // V191 : RATTRAPAGE — re-lit IMAP sur les N dernières heures ; pour chaque
 // email DÉJÀ en base sans brut.pieces, uploade ses pièces et met la ligne à
 // jour (PATCH brut). GET ?poll=1&rattrapage_pj=1&heures=36
-async function rattraperPieces(user, pass, host, heures) {
+async function rattraperPieces(user, pass, host, heures, dossier) {
   var boite = await imap.ouvrirBoite({ host: host, user: user, pass: pass });
   var resultat = { examines: 0, avec_pieces: 0, sans_pieces: 0, majs: 0, erreurs: 0, details: [] };
   try {
@@ -162,7 +162,8 @@ async function rattraperPieces(user, pass, host, heures) {
     var dateImap = depuis.getUTCDate() + '-' + mois[depuis.getUTCMonth()] + '-' + depuis.getUTCFullYear();
     /* v128 : les mails clients vivent dans "INBOX/1. RESPOND" (règle Outlook
        de Nicolas) — même dossier que le poll, sinon le rattrapage ne voyait rien. */
-    await boite.api.command('SELECT "INBOX/1. RESPOND"');
+    resultat.dossier = dossier || 'INBOX/1. RESPOND';
+    await boite.api.command('SELECT "' + String(dossier || 'INBOX/1. RESPOND').replace(/(["\\])/g, '\\$1') + '"');
     var rS = await boite.api.command('UID SEARCH SINCE ' + dateImap);
     var uids = (String(rS).match(/\d+/g) || []).map(Number);
     for (var i = uids.length - 1; i >= 0 && resultat.examines < 80; i--) {
@@ -178,7 +179,7 @@ async function rattraperPieces(user, pass, host, heures) {
         var rB = await fetch(urlSupabase('emails?select=id,brut&message_id=eq.' + encodeURIComponent(m.message_id)), { headers: teteSupa() });
         if (!rB.ok) { resultat.erreurs++; continue; }
         var lignes = await rB.json();
-        if (!Array.isArray(lignes) || !lignes.length) continue;          // pas encore importé : le poll s'en charge
+        if (!Array.isArray(lignes) || !lignes.length) { if (resultat.details.length < 60) resultat.details.push({ from: String(m.from_addr || '').slice(0, 40), sujet: String(m.sujet || '').slice(0, 50), pieces: (m.pieces || []).length, parts: (m.parts_diag || []), hors_base: true }); continue; }  // pas encore importé : le poll s'en charge
         var l0 = lignes[0] || {};
         if (l0.brut && Array.isArray(l0.brut.pieces) && l0.brut.pieces.length) continue;  // déjà rattrapé
         var meta = await uploaderPieces(m.message_id, m.pieces);
@@ -709,7 +710,7 @@ module.exports = async function (req, res) {
         var resultat = await poller(user, pass, host);
         var ratt = null;
         if (u.searchParams.get('rattrapage_pj') === '1') {
-          ratt = await rattraperPieces(user, pass, host, parseInt(u.searchParams.get('heures') || '36', 10) || 36);
+          ratt = await rattraperPieces(user, pass, host, parseInt(u.searchParams.get('heures') || '36', 10) || 36, u.searchParams.get('dossier'));
         }
         return repondre(res, 200, Object.assign({ ok: true, brique: 'C5.2', mode: 'poll', version: VERSION, rattrapage: ratt }, resultat));
       } catch (err) {
