@@ -124,7 +124,9 @@ async function rattraperPieces(user, pass, host, heures) {
     var depuis = new Date(Date.now() - (heures || 36) * 3600000);
     var mois = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
     var dateImap = depuis.getUTCDate() + '-' + mois[depuis.getUTCMonth()] + '-' + depuis.getUTCFullYear();
-    await boite.api.command('SELECT "INBOX"');
+    /* v128 : les mails clients vivent dans "INBOX/1. RESPOND" (règle Outlook
+       de Nicolas) — même dossier que le poll, sinon le rattrapage ne voyait rien. */
+    await boite.api.command('SELECT "INBOX/1. RESPOND"');
     var rS = await boite.api.command('UID SEARCH SINCE ' + dateImap);
     var uids = (String(rS).match(/\d+/g) || []).map(Number);
     for (var i = uids.length - 1; i >= 0 && resultat.examines < 80; i--) {
