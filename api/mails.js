@@ -20,7 +20,7 @@
 var imap = require('../lib/imap');
 var mail = require('../lib/mail');
 
-var VERSION = 'C5.3-PJ-1';   /* V191 : pièces jointes reçues */
+var VERSION = 'C5.3-PJ-2';   /* V191b : pièces jointes reçues, inline cid incluses hors logos */
 var MAX_PAR_RUN = 25;   /* v46: rattrapage plus rapide (25/run) */
 
 function urlSupabase(chemin) {
@@ -91,8 +91,12 @@ async function uploaderPieces(messageId, pieces) {
   var meta = [];
   var baseSupa = (process.env.SUPABASE_URL || '').replace(/\/+$/, '').replace(/\/rest\/v1$/, '');
   var idChemin = String(messageId).replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 140);
+  pieces = (pieces || []).filter(function (p) { return p && p.b64; });
   for (var i = 0; i < pieces.length; i++) {
     var p = pieces[i];
+    /* v191b : image inline cid: minuscule = logo de signature → écartée.
+       Une vraie photo (même inline) dépasse ~15 Ko. */
+    if (p.cid && String(p.b64).length < 20000) continue;
     var nomF = String((p && p.nom) || ('piece-' + (i + 1))).replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 120) || ('piece-' + (i + 1));
     var chemin = 'mails/' + idChemin + '/' + (i + 1) + '-' + nomF;
     try {
