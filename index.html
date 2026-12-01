@@ -3202,7 +3202,7 @@ function chargerEmails(base, secret, cb) {   /* C15-ACT : cb pour enchaîner le 
           if (m.sens === "sortant") {
             return { qui: "agent", de: m.from_nom || "Service U'mob", t: h.t, txt: txt, canal: "Email", st: "envoye", ts: m.recu_a, suj: suj, cite: cite, html: m.corps_html || null, mid: m.message_id };
           }
-          return { qui: "client", t: h.t, txt: txt, canal: "Email", ts: m.recu_a, suj: suj, cite: cite, html: m.corps_html || null, mid: m.message_id };
+          return { qui: "client", t: h.t, txt: txt, canal: "Email", ts: m.recu_a, suj: suj, cite: cite, html: m.corps_html || null, mid: m.message_id, pieces: (m.pieces && m.pieces.length ? m.pieces : null) };   /* V191 : pièces jointes reçues */
         });
         var s = trouve.s, v = trouve.v;
         /* CONVERSATION UNIQUE PAR CONTACT : les emails rejoignent la conversation
@@ -4912,6 +4912,15 @@ function deplacerApercu(ev) {
   t.style.top = y + "px";
 }
 function fermerApercu() { var t = document.getElementById("apercu-msg"); if (t) t.parentNode.removeChild(t); }
+/* V191 : pièces jointes des emails reçus — liens cliquables vers le stockage */
+function piecesHtml(msg) {
+  if (!msg || !msg.pieces || !msg.pieces.length) return "";
+  return '<div class="pj">📎 ' + msg.pieces.map(function (p) {
+    return (p && p.url)
+      ? '<a href="' + escapeAttr(p.url) + '" target="_blank" rel="noopener" style="color:inherit;text-decoration:underline;">' + escTxt(p.nom) + '</a>'
+      : escTxt((p && p.nom) || "pièce jointe");
+  }).join(" · ") + '</div>';
+}
 function dessinerConv(c, conteneur) {
   var el = conteneur || document.getElementById("convs");
   var d = document.createElement("div");
@@ -5005,7 +5014,7 @@ function renduFil() {
       b.title = "Message " + kc;
       if (RECH_FIL && (String(msg.suj || "") + " " + msg.txt).toLowerCase().indexOf(RECH_FIL.toLowerCase()) < 0) b.classList.add("sans"); else nbTrouves++;
 
-      b.innerHTML = '<div class="h"><span class="h-qui">'+auteurMsg(msg)+'</span> · '+msg.t+' '+(kc ? logoCanal(kc) : '')+cocheHtml(statutDe(msg, c.fil))+'</div>'+objetHtml(msg, RECH_FIL)+corpsMsgHtml(msg, RECH_FIL)+photoHtml(msg)+expediteurHtml(msg) +
+      b.innerHTML = '<div class="h"><span class="h-qui">'+auteurMsg(msg)+'</span> · '+msg.t+' '+(kc ? logoCanal(kc) : '')+cocheHtml(statutDe(msg, c.fil))+'</div>'+objetHtml(msg, RECH_FIL)+corpsMsgHtml(msg, RECH_FIL)+photoHtml(msg)+piecesHtml(msg)+expediteurHtml(msg) +
         (msg.pj ? (msg.img
             ? '<div class="mini" style="'+(msg.url ? 'background-image:url(' + msg.url + ');background-size:cover;' : '')+'">'+(msg.url ? "" : "🖼 " + msg.pj)+'</div>'
             : '<div class="pj">📎 <b>' + msg.pj + '</b> · ' + msg.taille + '</div>')
@@ -5049,7 +5058,7 @@ function renduFil() {
       b.title = "Message " + kc;
       if (RECH_FIL && (String(msg.suj || "") + " " + msg.txt).toLowerCase().indexOf(RECH_FIL.toLowerCase()) < 0) b.classList.add("sans"); else nbTrouves++;
       var qui = auteurMsg(msg) + (msg.qui === "client" ? " · " + e.nom : "");
-      b.innerHTML = '<div class="h"><span class="h-qui">' + qui + '</span> · ' + msg.t + ' ' + (kc ? logoCanal(kc) : '') + cocheHtml(statutDe(msg, e.fil)) + '</div>' + objetHtml(msg, RECH_FIL) + corpsMsgHtml(msg, RECH_FIL) + photoHtml(msg) + expediteurHtml(msg) +
+      b.innerHTML = '<div class="h"><span class="h-qui">' + qui + '</span> · ' + msg.t + ' ' + (kc ? logoCanal(kc) : '') + cocheHtml(statutDe(msg, e.fil)) + '</div>' + objetHtml(msg, RECH_FIL) + corpsMsgHtml(msg, RECH_FIL) + photoHtml(msg) + piecesHtml(msg) + expediteurHtml(msg) +
         (msg.img ? '<div class="mini">📷 photo</div>' : '');
       m.appendChild(b);
     });
@@ -7549,7 +7558,7 @@ function notifierSysteme(convs) {
    ex. superviseur sur son propre n°) n'est plus écrasé par le contact
    principal de la société accroché au mauvais téléphone, et le nom de ligne
    vient de la colonne « Contact principal » du Sheet. */
-var VER_FRONT = 'V190 · Koenig · non lu persistant';
+var VER_FRONT = 'V191 · Koenig · PJ emails';
 try { var bv = document.getElementById('badge-ver'); if (bv) bv.textContent = VER_FRONT; } catch (e) {}
 majEquipe(); majSaisieC2();
 majBadgeAuth(); majBadgeAuto(); verifierSession();

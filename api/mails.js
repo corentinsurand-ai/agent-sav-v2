@@ -20,7 +20,7 @@
 var imap = require('../lib/imap');
 var mail = require('../lib/mail');
 
-var VERSION = 'C5.3-HTML-2';
+var VERSION = 'C5.3-PJ-1';   /* V191 : pièces jointes reçues */
 var MAX_PAR_RUN = 25;   /* v46: rattrapage plus rapide (25/run) */
 
 function urlSupabase(chemin) {
@@ -83,6 +83,81 @@ function nettoyer(s) {
     .replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, ' ')
     .replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])/g, '')
     .replace(/(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '');
+}
+
+// V191 : upload d'une pièce jointe dans le bucket public wa-media
+// (chemin mails/<message_id>/<n>-<nom>) → URL publique cliquable.
+async function uploaderPieces(messageId, pieces) {
+  var meta = [];
+  var baseSupa = (process.env.SUPABASE_URL || '').replace(/\/+$/, '').replace(/\/rest\/v1$/, '');
+  var idChemin = String(messageId).replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 140);
+  for (var i = 0; i < pieces.length; i++) {
+    var p = pieces[i];
+    var nomF = String((p && p.nom) || ('piece-' + (i + 1))).replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 120) || ('piece-' + (i + 1));
+    var chemin = 'mails/' + idChemin + '/' + (i + 1) + '-' + nomF;
+    try {
+      var octets = Buffer.from(p.b64, 'base64');
+      var rU = await fetch(baseSupa + '/storage/v1/object/wa-media/' + chemin, {
+        method: 'POST',
+        headers: {
+          'apikey': process.env.SUPABASE_SERVICE_KEY || '',
+          'Authorization': 'Bearer ' + (process.env.SUPABASE_SERVICE_KEY || ''),
+          'Content-Type': 'application/octet-stream',
+          'x-upsert': 'true'
+        },
+        body: octets
+      });
+      if (rU.ok) meta.push({ nom: p.nom, type: p.type, url: baseSupa + '/storage/v1/object/public/wa-media/' + chemin });
+      else meta.push({ nom: p.nom, type: p.type, url: null, erreur: 'HTTP ' + rU.status });
+    } catch (eU) { meta.push({ nom: p.nom, type: p.type, url: null, erreur: String(eU && eU.message || eU).substring(0, 100) }); }
+  }
+  return meta;
+}
+
+// V191 : RATTRAPAGE — re-lit IMAP sur les N dernières heures ; pour chaque
+// email DÉJÀ en base sans brut.pieces, uploade ses pièces et met la ligne à
+// jour (PATCH brut). GET ?poll=1&rattrapage_pj=1&heures=36
+async function rattraperPieces(user, pass, host, heures) {
+  var boite = await imap.ouvrirBoite({ host: host, user: user, pass: pass });
+  var resultat = { examines: 0, avec_pieces: 0, sans_pieces: 0, majs: 0, erreurs: 0, details: [] };
+  try {
+    var depuis = new Date(Date.now() - (heures || 36) * 3600000);
+    var mois = ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+    var dateImap = depuis.getUTCDate() + '-' + mois[depuis.getUTCMonth()] + '-' + depuis.getUTCFullYear();
+    await boite.api.command('SELECT "INBOX"');
+    var rS = await boite.api.command('UID SEARCH SINCE ' + dateImap);
+    var uids = (String(rS).match(/\d+/g) || []).map(Number);
+    for (var i = uids.length - 1; i >= 0 && resultat.examines < 80; i--) {
+      var uid = uids[i];
+      try {
+        var brutMsg = await boite.lireMessage(uid);
+        if (!brutMsg) { resultat.erreurs++; continue; }
+        var m = mail.parseMessage(brutMsg);
+        if (!m.message_id) continue;
+        resultat.examines++;
+        if (!Array.isArray(m.pieces) || !m.pieces.length) { resultat.sans_pieces++; continue; }
+        var rB = await fetch(urlSupabase('emails?select=id,brut&message_id=eq.' + encodeURIComponent(m.message_id)), { headers: teteSupa() });
+        if (!rB.ok) { resultat.erreurs++; continue; }
+        var lignes = await rB.json();
+        if (!Array.isArray(lignes) || !lignes.length) continue;          // pas encore importé : le poll s'en charge
+        var l0 = lignes[0] || {};
+        if (l0.brut && Array.isArray(l0.brut.pieces) && l0.brut.pieces.length) continue;  // déjà rattrapé
+        var meta = await uploaderPieces(m.message_id, m.pieces);
+        var okUrls = meta.filter(function (x) { return x.url; });
+        if (!okUrls.length) { resultat.erreurs++; continue; }
+        var brut2 = Object.assign({}, (l0.brut && typeof l0.brut === 'object') ? l0.brut : {}, { pieces: okUrls });
+        var rP = await fetch(urlSupabase('emails?message_id=eq.' + encodeURIComponent(m.message_id)), {
+          method: 'PATCH',
+          headers: Object.assign({}, teteSupa(), { 'Content-Profile': 'agent_sav' }),
+          body: JSON.stringify({ brut: brut2 })
+        });
+        resultat.avec_pieces++;
+        if (rP.ok) resultat.majs++; else resultat.erreurs++;
+        if (resultat.details.length < 30) resultat.details.push({ message_id: String(m.message_id).substring(0, 60), pieces: okUrls.length, patch_ok: rP.ok });
+      } catch (e) { resultat.erreurs++; }
+    }
+  } finally { try { await boite.finir(); } catch (e) {} }
+  return resultat;
 }
 
 async function poller(user, pass, host) {
@@ -172,6 +247,12 @@ async function poller(user, pass, host) {
         var d = m.date ? new Date(m.date) : null;
         var recuIso = (d && !isNaN(d.getTime())) ? d.toISOString() : new Date().toISOString();
 
+        // V191 : pièces jointes du mail entrant → upload + métadonnées dans brut
+        var piecesMeta = [];
+        if (Array.isArray(m.pieces) && m.pieces.length) {
+          piecesMeta = await uploaderPieces(messageId, m.pieces);
+        }
+
         var ligne = {
           message_id: messageId,
           sens: 'entrant',
@@ -180,7 +261,7 @@ async function poller(user, pass, host) {
           to_addr: user,
           sujet: nettoyer(m.sujet),
           texte: nettoyer(m.texte),
-          brut: { uid_imap: uid, folder: dossier, source: 'imap' },
+          brut: Object.assign({ uid_imap: uid, folder: dossier, source: 'imap' }, piecesMeta.length ? { pieces: piecesMeta } : {}),
           recu_a: recuIso,
           lu: false
         };
@@ -240,7 +321,7 @@ async function lireEmails(u) {
   var limite = Math.min(parseInt(u.searchParams.get('limite') || '50', 10) || 50, 1000);  /* C26-MAIL-HIST : cap 500 -> 1000 (max lignes Supabase) */
   var email = (u.searchParams.get('email') || '').trim();
 
-  var selBase = 'message_id,sens,from_addr,from_nom,to_addr,sujet,texte,recu_a,lu'
+  var selBase = 'message_id,sens,from_addr,from_nom,to_addr,sujet,texte,recu_a,lu,brut->pieces'
     + (u.searchParams.get('brut') ? ',brut' : '');  /* C27-DEBUG : &brut=1 pour inspecter le brut */
   function cheminAvec(sel) {
     if (email) {
@@ -582,7 +663,11 @@ module.exports = async function (req, res) {
       }
       try {
         var resultat = await poller(user, pass, host);
-        return repondre(res, 200, Object.assign({ ok: true, brique: 'C5.2', mode: 'poll', version: VERSION }, resultat));
+        var ratt = null;
+        if (u.searchParams.get('rattrapage_pj') === '1') {
+          ratt = await rattraperPieces(user, pass, host, parseInt(u.searchParams.get('heures') || '36', 10) || 36);
+        }
+        return repondre(res, 200, Object.assign({ ok: true, brique: 'C5.2', mode: 'poll', version: VERSION, rattrapage: ratt }, resultat));
       } catch (err) {
         await journaliser('email_inbox', 'ERREUR : ' + String(err && err.message || err).substring(0, 400));
         return repondre(res, 502, { ok: false, brique: 'C5.2', mode: 'poll', erreur: String(err && err.message || err).substring(0, 400) });
