@@ -20,7 +20,7 @@
 var imap = require('../lib/imap');
 var mail = require('../lib/mail');
 
-var VERSION = 'C5.3-PJ-2';   /* V191b : pièces jointes reçues, inline cid incluses hors logos */
+var VERSION = 'C5.3-PJ-3';
 var MAX_PAR_RUN = 25;   /* v46: rattrapage plus rapide (25/run) */
 
 function urlSupabase(chemin) {
@@ -96,7 +96,7 @@ async function uploaderPieces(messageId, pieces) {
     var p = pieces[i];
     /* v191b : image inline cid: minuscule = logo de signature → écartée.
        Une vraie photo (même inline) dépasse ~15 Ko. */
-    if (p.cid && String(p.b64).length < 20000) continue;
+    if (p.cid && String(p.b64).length < 267000) continue;   /* v191c : logos de signature (quelques dizaines de Ko) écartés ; vraies photos conservées */
     var nomF = String((p && p.nom) || ('piece-' + (i + 1))).replace(/[^A-Za-z0-9._-]/g, '_').slice(0, 120) || ('piece-' + (i + 1));
     var chemin = 'mails/' + idChemin + '/' + (i + 1) + '-' + nomF;
     try {
@@ -116,6 +116,35 @@ async function uploaderPieces(messageId, pieces) {
     } catch (eU) { meta.push({ nom: p.nom, type: p.type, url: null, erreur: String(eU && eU.message || eU).substring(0, 100) }); }
   }
   return meta;
+}
+
+// V191c : PURGE — retire des lignes en base les fausses pièces (logos de
+// signature image00X.png détectés par la 1re passe). GET ?purge_pj=1
+async function purgerFaussesPieces() {
+  var resultat = { lignes: 0, purgees: 0, erreurs: 0 };
+  try {
+    var r = await fetch(urlSupabase('emails?select=id,brut&order=id.desc&limit=300'), { headers: teteSupa() });
+    var lignes = r.ok ? await r.json() : [];
+    for (var i = 0; i < (lignes || []).length; i++) {
+      var l = lignes[i] || {};
+      var b = l.brut;
+      if (!b || !Array.isArray(b.pieces) || !b.pieces.length) continue;
+      resultat.lignes++;
+      var restantes = b.pieces.filter(function (p) { return p && !/^image\d{3}\.(png|jpg|jpeg|gif)$/i.test(String(p.nom || '')); });
+      if (restantes.length === b.pieces.length) continue;
+      var brut2 = Object.assign({}, b, restantes.length ? { pieces: restantes } : {});
+      delete brut2.pieces;
+      if (!restantes.length) delete brut2.pieces;
+      if (restantes.length) brut2.pieces = restantes;
+      var rP = await fetch(urlSupabase('emails?id=eq.' + l.id), {
+        method: 'PATCH',
+        headers: Object.assign({}, teteSupa(), { 'Content-Profile': 'agent_sav' }),
+        body: JSON.stringify({ brut: brut2 })
+      });
+      if (rP.ok) resultat.purgees++; else resultat.erreurs++;
+    }
+  } catch (e) { resultat.erreurs++; }
+  return resultat;
 }
 
 // V191 : RATTRAPAGE — re-lit IMAP sur les N dernières heures ; pour chaque
@@ -657,6 +686,11 @@ module.exports = async function (req, res) {
       if (!hD || !uD || !pD) return repondre(res, 500, { ok: false, erreur: 'config SMTP absente' });
       try { return repondre(res, 200, await debugRaw(uidDebug, uD, pD, hD, { maj: u.searchParams.get('maj') === '1' })); }
       catch (eD) { return repondre(res, 502, { ok: false, erreur: String(eD && eD.message || eD).substring(0, 300) }); }
+    }
+
+    if (u.searchParams.get('purge_pj') === '1') {
+      var purge = await purgerFaussesPieces();
+      return repondre(res, 200, Object.assign({ ok: true, brique: 'C5.2', mode: 'purge_pj', version: VERSION }, purge));
     }
 
     var veutPoll = u.searchParams.get('poll') === '1' || corps.poll === 1 || corps.poll === '1';
