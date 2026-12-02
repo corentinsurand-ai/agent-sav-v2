@@ -1,4 +1,4 @@
-successfully downloaded text file (SHA: 8f3cbcf8b4a8ea4651dff3a7d14c95aaba31b7ef)successfully downloaded text file (SHA: ef601a09cb3c5ec0e83c04f4e453bae305bba9a9)successfully downloaded text file (SHA: e6667587f83878001ac1b8a7f8b498085b538421)// ============================================================================
+// ============================================================================
 // Agent SAV U'mob v2 — C5.2 : /api/emails — Email entrant + lecture, UNE route
 //
 //   POLLING (cron-job.org, ~2 min) : GET /api/emails?secret=...&poll=1
@@ -20,7 +20,7 @@ successfully downloaded text file (SHA: 8f3cbcf8b4a8ea4651dff3a7d14c95aaba31b7ef
 var imap = require('../lib/imap');
 var mail = require('../lib/mail');
 
-var VERSION = 'C5.3-PJ-7';
+var VERSION = 'C5.3-PJ-10';
 var MAX_PAR_RUN = 25;   /* v46: rattrapage plus rapide (25/run) */
 
 function urlSupabase(chemin) {
@@ -697,7 +697,7 @@ module.exports = async function (req, res) {
       return repondre(res, 200, Object.assign({ ok: true, brique: 'C5.2', mode: 'purge_pj', version: VERSION }, purge));
     }
 
-        var veutPoll = u.searchParams.get('poll') === '1' || corps.poll === 1 || corps.poll === '1';
+    var veutPoll = u.searchParams.get('poll') === '1' || corps.poll === 1 || corps.poll === '1';
 
     // ---- MODE POLLING IMAP -------------------------------------------------
     if (veutPoll) {
