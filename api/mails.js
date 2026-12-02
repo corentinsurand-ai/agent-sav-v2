@@ -1,4 +1,4 @@
-successfully downloaded text file (SHA: ef601a09cb3c5ec0e83c04f4e453bae305bba9a9)successfully downloaded text file (SHA: e6667587f83878001ac1b8a7f8b498085b538421)// ============================================================================
+successfully downloaded text file (SHA: 8f3cbcf8b4a8ea4651dff3a7d14c95aaba31b7ef)successfully downloaded text file (SHA: ef601a09cb3c5ec0e83c04f4e453bae305bba9a9)successfully downloaded text file (SHA: e6667587f83878001ac1b8a7f8b498085b538421)// ============================================================================
 // Agent SAV U'mob v2 — C5.2 : /api/emails — Email entrant + lecture, UNE route
 //
 //   POLLING (cron-job.org, ~2 min) : GET /api/emails?secret=...&poll=1
@@ -20,7 +20,7 @@ successfully downloaded text file (SHA: ef601a09cb3c5ec0e83c04f4e453bae305bba9a9
 var imap = require('../lib/imap');
 var mail = require('../lib/mail');
 
-var VERSION = 'C5.3-PJ-9';
+var VERSION = 'C5.3-PJ-7';
 var MAX_PAR_RUN = 25;   /* v46: rattrapage plus rapide (25/run) */
 
 function urlSupabase(chemin) {
@@ -150,37 +150,10 @@ async function purgerFaussesPieces() {
   return resultat;
 }
 
-// v191h : SONDE — recherche par expéditeur dans un dossier IMAP sans rien
-// importer ni uploader ; retourne sujets, dates et inventaire des parties.
-// GET ?sonde_pj=1&from=anim@pfm63.fr&dossier=INBOX&heures=1440
-async function sonderPieces(user, pass, host, fromFiltre, dossier, heures) {
-  var boite = await imap.ouvrirBoite({ host: host, user: user, pass: pass });
-  var resultat = { dossier: dossier || 'INBOX', from: fromFiltre || null, uids: [], mails: [], erreurs: 0 };
-  try {
-    await boite.api.command('SELECT "' + String(dossier || 'INBOX').replace(/(["\\])/g, '\\$1') + '"');
-    var rS;
-    if (fromFiltre) rS = await boite.api.command('UID SEARCH FROM "' + String(fromFiltre).replace(/(["\\])/g, '\\$1') + '"');
-    else rS = await boite.api.command('UID SEARCH ALL');
-    var uids = (String(rS).match(/\d+/g) || []).map(Number);
-    resultat.uids = uids.length > 40 ? uids.slice(-40) : uids;
-    uids = resultat.uids;
-    for (var i = uids.length - 1; i >= 0; i--) {
-      var uid = uids[i];
-      try {
-        var brutMsg = await boite.lireMessage(uid);
-        if (!brutMsg) { resultat.erreurs++; continue; }
-        var m = mail.parseMessage(brutMsg);
-        resultat.mails.push({ uid: uid, from: String(m.from_addr || '').slice(0, 50), sujet: String(m.sujet || '').slice(0, 60), date: m.date || null, pieces: (m.pieces || []).length, parts: (m.parts_diag || []) });
-      } catch (eM) { resultat.erreurs++; }
-    }
-  } finally { try { await boite.finir(); } catch (e) {} }
-  return resultat;
-}
-
 // V191 : RATTRAPAGE — re-lit IMAP sur les N dernières heures ; pour chaque
 // email DÉJÀ en base sans brut.pieces, uploade ses pièces et met la ligne à
 // jour (PATCH brut). GET ?poll=1&rattrapage_pj=1&heures=36
-async function rattraperPieces(user, pass, host, heures, dossier) {
+async function rattraperPieces(user, pass, host, heures) {
   var boite = await imap.ouvrirBoite({ host: host, user: user, pass: pass });
   var resultat = { examines: 0, avec_pieces: 0, sans_pieces: 0, majs: 0, erreurs: 0, details: [] };
   try {
@@ -189,8 +162,7 @@ async function rattraperPieces(user, pass, host, heures, dossier) {
     var dateImap = depuis.getUTCDate() + '-' + mois[depuis.getUTCMonth()] + '-' + depuis.getUTCFullYear();
     /* v128 : les mails clients vivent dans "INBOX/1. RESPOND" (règle Outlook
        de Nicolas) — même dossier que le poll, sinon le rattrapage ne voyait rien. */
-    resultat.dossier = dossier || 'INBOX/1. RESPOND';
-    await boite.api.command('SELECT "' + String(dossier || 'INBOX/1. RESPOND').replace(/(["\\])/g, '\\$1') + '"');
+    await boite.api.command('SELECT "INBOX/1. RESPOND"');
     var rS = await boite.api.command('UID SEARCH SINCE ' + dateImap);
     var uids = (String(rS).match(/\d+/g) || []).map(Number);
     for (var i = uids.length - 1; i >= 0 && resultat.examines < 80; i--) {
@@ -206,7 +178,7 @@ async function rattraperPieces(user, pass, host, heures, dossier) {
         var rB = await fetch(urlSupabase('emails?select=id,brut&message_id=eq.' + encodeURIComponent(m.message_id)), { headers: teteSupa() });
         if (!rB.ok) { resultat.erreurs++; continue; }
         var lignes = await rB.json();
-        if (!Array.isArray(lignes) || !lignes.length) { if (resultat.details.length < 60) resultat.details.push({ from: String(m.from_addr || '').slice(0, 40), sujet: String(m.sujet || '').slice(0, 50), pieces: (m.pieces || []).length, parts: (m.parts_diag || []), hors_base: true }); continue; }  // pas encore importé : le poll s'en charge
+        if (!Array.isArray(lignes) || !lignes.length) continue;          // pas encore importé : le poll s'en charge
         var l0 = lignes[0] || {};
         if (l0.brut && Array.isArray(l0.brut.pieces) && l0.brut.pieces.length) continue;  // déjà rattrapé
         var meta = await uploaderPieces(m.message_id, m.pieces);
@@ -725,14 +697,7 @@ module.exports = async function (req, res) {
       return repondre(res, 200, Object.assign({ ok: true, brique: 'C5.2', mode: 'purge_pj', version: VERSION }, purge));
     }
 
-    if (u.searchParams.get('sonde_pj') === '1') {
-      var hostS = process.env.SMTP_HOST, userS = process.env.SMTP_USER, passS = process.env.SMTP_PASS;
-      if (!hostS || !userS || !passS) return repondre(res, 500, { ok: false, erreur: 'config SMTP absente' });
-      try { return repondre(res, 200, Object.assign({ ok: true, brique: 'C5.2', mode: 'sonde_pj', version: VERSION }, await sonderPieces(userS, passS, hostS, u.searchParams.get('from'), u.searchParams.get('dossier') || 'INBOX', parseInt(u.searchParams.get('heures') || '1440', 10)))); }
-      catch (eS) { return repondre(res, 502, { ok: false, erreur: String(eS && eS.message || eS).substring(0, 300) }); }
-    }
-
-    var veutPoll = u.searchParams.get('poll') === '1' || corps.poll === 1 || corps.poll === '1';
+        var veutPoll = u.searchParams.get('poll') === '1' || corps.poll === 1 || corps.poll === '1';
 
     // ---- MODE POLLING IMAP -------------------------------------------------
     if (veutPoll) {
@@ -744,7 +709,7 @@ module.exports = async function (req, res) {
         var resultat = await poller(user, pass, host);
         var ratt = null;
         if (u.searchParams.get('rattrapage_pj') === '1') {
-          ratt = await rattraperPieces(user, pass, host, parseInt(u.searchParams.get('heures') || '36', 10) || 36, u.searchParams.get('dossier'));
+          ratt = await rattraperPieces(user, pass, host, parseInt(u.searchParams.get('heures') || '36', 10) || 36);
         }
         return repondre(res, 200, Object.assign({ ok: true, brique: 'C5.2', mode: 'poll', version: VERSION, rattrapage: ratt }, resultat));
       } catch (err) {
