@@ -53,7 +53,7 @@
 // ni enseigne) ; 401 secret invalide ; 405 méthode ; 500 config/Supabase.
 // ============================================================================
 
-var VERSION = 'C15-ACT-6';
+var VERSION = 'C15-ACT-7';
 var SCHEMA = 'agent_sav';
 
 var clients = require('../lib/clients.js');
@@ -484,6 +484,14 @@ module.exports = async function handler(req, res) {
   }
 
   if (req.method === 'GET') {
+    // v192a : GET ?verifier=1&tel=33612345678 → fiche exacte par téléphone (diagnostic)
+    if (paramDe(req, 'tel')) {
+      var telQ = String(paramDe(req, 'tel')).replace(/\D/g, '');
+      var lignesTel = await supabaseGet('clients',
+        'select=telephone,enseigne,plaque,statut_risque,maj_a,brut&telephone=eq.' + encodeURIComponent(telQ));
+      return res.status(200).json({ ok: true, brique: 'C1-IMP', version: VERSION, tel: telQ, trouves: lignesTel.length, clients: lignesTel });
+    }
+
     // GET ?verifier=1&prefixe=TEST → lecture de contrôle des clients importés
     if (paramDe(req, 'verifier') === '1') {
       if (!env('SUPABASE_URL') || !env('SUPABASE_SERVICE_KEY')) {
