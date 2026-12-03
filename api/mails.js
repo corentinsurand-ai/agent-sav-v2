@@ -20,7 +20,7 @@
 var imap = require('../lib/imap');
 var mail = require('../lib/mail');
 
-var VERSION = 'C5.3-PJ-11';
+var VERSION = 'C5.3-PJ-12';
 var MAX_PAR_RUN = 25;   /* v46: rattrapage plus rapide (25/run) */
 
 function urlSupabase(chemin) {
@@ -188,7 +188,34 @@ async function importerUid(user, pass, host, uid, dossier) {
     resultat.taille = brutMsg.length;
     var m = mail.parseMessage(brutMsg);
     if (!m.message_id) { resultat.erreur = 'message_id illisible'; return resultat; }
-    if (await dejaEnBase(m.message_id)) { resultat.ok = true; resultat.insere = false; resultat.erreur = 'deja en base (doublon)'; return resultat; }
+    if (await dejaEnBase(m.message_id)) {
+      // v192c : REPARATION — le "doublon" peut etre une ligne cassee (adresse mal
+      // rattachee -> conversation invisible/detachee). On compare et on PATCH si besoin.
+      var rEx = await fetch(urlSupabase('emails?select=id,from_addr,from_nom,sujet,texte,brut&message_id=eq.' + encodeURIComponent(m.message_id)), { headers: teteSupa() });
+      if (rEx.ok) {
+        var exs = await rEx.json();
+        var bonAddr = String(m.from_addr || '').toLowerCase();
+        for (var ix = 0; Array.isArray(exs) && ix < exs.length; ix++) {
+          var ex = exs[ix];
+          if (String(ex.from_addr || '').toLowerCase() !== bonAddr) {
+            var corr = { from_addr: m.from_addr, from_nom: nettoyer(m.from_nom) || null, to_addr: user,
+              sujet: nettoyer(m.sujet), texte: nettoyer(m.texte) };
+            if (Array.isArray(m.pieces) && m.pieces.length) {
+              var pm = await uploaderPieces(m.message_id, m.pieces);
+              if (pm.length) corr.brut = Object.assign({}, (ex.brut && typeof ex.brut === 'object') ? ex.brut : {}, { pieces: pm });
+            }
+            var rPat = await fetch(urlSupabase('emails?id=eq.' + ex.id), { method: 'PATCH',
+              headers: Object.assign(teteSupa(), { 'Content-Profile': 'agent_sav', 'Prefer': 'return=minimal' }),
+              body: JSON.stringify(corr) });
+            resultat.ok = rPat.ok; resultat.insere = false; resultat.repare = rPat.ok;
+            resultat.avant = ex.from_addr || null; resultat.apres = m.from_addr;
+            if (!rPat.ok) { try { resultat.erreur = 'PATCH HTTP ' + rPat.status; } catch (ePat) {} }
+            return resultat;
+          }
+        }
+      }
+      resultat.ok = true; resultat.insere = false; resultat.erreur = 'deja en base (doublon)'; return resultat;
+    }
     var messageId = (m.message_id && m.message_id !== 'null') ? m.message_id : ('imap-uid-' + dossier + '-' + uid + '@agent-sav');
     var d = m.date ? new Date(m.date) : null;
     var recuIso = (d && !isNaN(d.getTime())) ? d.toISOString() : new Date().toISOString();
@@ -431,10 +458,14 @@ async function poller(user, pass, host) {
 async function lireEmails(u) {
   var limite = Math.min(parseInt(u.searchParams.get('limite') || '50', 10) || 50, 1000);  /* C26-MAIL-HIST : cap 500 -> 1000 (max lignes Supabase) */
   var email = (u.searchParams.get('email') || '').trim();
+  var midF = (u.searchParams.get('message_id') || '').trim();  /* v192c : filtre par message_id */
 
   var selBase = 'message_id,sens,from_addr,from_nom,to_addr,sujet,texte,recu_a,lu,brut->pieces'
     + (u.searchParams.get('brut') ? ',brut' : '');  /* C27-DEBUG : &brut=1 pour inspecter le brut */
   function cheminAvec(sel) {
+    if (midF) {
+      return 'emails?select=' + sel + '&message_id=eq.' + encodeURIComponent(midF) + '&order=id.asc&limit=' + limite;
+    }
     if (email) {
       return 'emails?select=' + sel
         + '&or=(from_addr.eq.' + encodeURIComponent(email) + ',to_addr.eq.' + encodeURIComponent(email) + ')'
