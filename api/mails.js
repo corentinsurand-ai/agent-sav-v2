@@ -20,7 +20,7 @@
 var imap = require('../lib/imap');
 var mail = require('../lib/mail');
 
-var VERSION = 'C5.3-PJ-12';
+var VERSION = 'C5.3-PJ-13';
 var MAX_PAR_RUN = 25;   /* v46: rattrapage plus rapide (25/run) */
 
 function urlSupabase(chemin) {
@@ -812,6 +812,29 @@ module.exports = async function (req, res) {
       if (!hostI || !userI || !passI || !process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_KEY) return repondre(res, 500, { ok: false, erreur: 'config SMTP/Supabase absente' });
       try { return repondre(res, 200, Object.assign({ ok: true, brique: 'C5.2', mode: 'importer_uid', version: VERSION }, await importerUid(userI, passI, hostI, parseInt(u.searchParams.get('importer_uid'), 10), u.searchParams.get('dossier') || 'INBOX/1. RESPOND'))); }
       catch (eI) { return repondre(res, 502, { ok: false, erreur: String(eI && eI.message || eI).substring(0, 300) }); }
+    }
+
+    // ---- v192c : MODE VERIF EMAIL — compare les filtres Supabase (debug or= vs eq=)
+    if (u.searchParams.get('verif_email') === '1') {
+      var emV = (u.searchParams.get('email') || '').trim();
+      if (!emV) return repondre(res, 400, { ok: false, erreur: 'email requis' });
+      var selV = 'select=id,message_id,from_addr,to_addr,sujet,recu_a';
+      var qFrom = 'emails?' + selV + '&from_addr=eq.' + encodeURIComponent(emV) + '&order=id.asc&limit=1000';
+      var qTo = 'emails?' + selV + '&to_addr=eq.' + encodeURIComponent(emV) + '&order=id.asc&limit=1000';
+      var qOr = 'emails?' + selV + '&or=(from_addr.eq.' + encodeURIComponent(emV) + ',to_addr.eq.' + encodeURIComponent(emV) + ')&order=id.asc&limit=1000';
+      var rFm = await fetch(urlSupabase(qFrom), { headers: teteSupa() });
+      var rTo = await fetch(urlSupabase(qTo), { headers: teteSupa() });
+      var rOr = await fetch(urlSupabase(qOr), { headers: teteSupa() });
+      var lFm = rFm.ok ? await rFm.json() : [];
+      var lTo = rTo.ok ? await rTo.json() : [];
+      var lOr = rOr.ok ? await rOr.json() : [];
+      return repondre(res, 200, { ok: true, version: VERSION, mode: 'verif_email', email: emV,
+        n_from: lFm.length, n_to: lTo.length, n_or: lOr.length,
+        ids_from: (lFm || []).map(function (x) { return x.id; }).slice(-15),
+        ids_or: (lOr || []).map(function (x) { return x.id; }).slice(-15),
+        codes_from_dernier: (lFm && lFm.length) ? Array.from(String(lFm[lFm.length - 1].from_addr || '')).map(function (c) { return c.charCodeAt(0); }) : null,
+        dernier_from: (lFm && lFm.length) ? { id: lFm[lFm.length - 1].id, sujet: String(lFm[lFm.length - 1].sujet || '').slice(0, 50), recu_a: lFm[lFm.length - 1].recu_a } : null
+      });
     }
 
     var veutPoll = u.searchParams.get('poll') === '1' || corps.poll === 1 || corps.poll === '1';
