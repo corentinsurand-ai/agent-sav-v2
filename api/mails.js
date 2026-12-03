@@ -20,7 +20,7 @@
 var imap = require('../lib/imap');
 var mail = require('../lib/mail');
 
-var VERSION = 'C5.3-PJ-16';
+var VERSION = 'C5.3-PJ-17';
 var MAX_PAR_RUN = 25;   /* v46: rattrapage plus rapide (25/run) */
 
 function urlSupabase(chemin) {
@@ -44,7 +44,7 @@ async function journaliser(etape, message) {
     await fetch(urlSupabase('journal'), {
       method: 'POST',
       headers: Object.assign(teteSupa(), { 'Content-Profile': 'agent_sav' }),
-      body: JSON.stringify({ etape: etape, message: message })
+      body: JSON.stringify({ etape: etape, texte: String(message || '').slice(0, 300) })  /* v192d : la colonne s'appelle texte (message n'existe pas) */
     });
   } catch (e) {}
 }

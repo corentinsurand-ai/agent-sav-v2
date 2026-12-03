@@ -3274,6 +3274,10 @@ function rafraichirAuto() {
   var base = localStorage.getItem("umob_api_base") || "https://agent-sav-v2.vercel.app";
   var secret = (sessionDe() || {}).jeton || "";
   if (!secret) return;
+  /* v192d : le cron externe (cron-job.org) ne déclenche plus le poll — la
+     plateforme importe elle-même les nouveaux mails à chaque rafraîchissement
+     auto (120 s) avant de relire les conversations. Poll idempotent. */
+  fetch(base + "/api/emails?jeton=" + encodeURIComponent(secret) + "&poll=1").catch(function() {});
   chargerMessagesWhatsApp(base, secret, function() {
     /* C18-RT : le refresh auto rejoue AUSSI les actions équipe (commentaires,
        vus, cycles…) → nouveau commentaire d'un collègue = apparaît dans le

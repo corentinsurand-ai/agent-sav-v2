@@ -7,6 +7,10 @@
     {
       "path": "/api/sync-clients",
       "schedule": "0 5 * * *"
+    },
+    {
+      "path": "/api/emails?secret=123456&poll=1",
+      "schedule": "*/10 * * * *"
     }
   ],
   "headers": [
