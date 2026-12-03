@@ -1051,7 +1051,7 @@
   <button class="btn-nouv" onclick="ouvrirProfils()" title="Créer et modifier les profils de l'équipe (icônes affichées à côté des messages)">👥 Profils</button>
   <button class="btn-nouv" id="btn-auth" onclick="ouvrirConnexion()" title="Connexion équipe C6 (compte agent_sav.utilisateurs) — jeton mémorisé dans ce navigateur">👤 Connexion</button>
   <button class="btn-nouv" id="btn-comptes" style="display:none;" onclick="ouvrirComptes()" title="Admin : créer, activer/désactiver les comptes de l'équipe (table agent_sav.utilisateurs)">🛡️ Comptes</button>
-  <select class="badge-ver" id="sel-moi" title="Qui suis-je ? (pour les commentaires internes et le filtre « Mes conversations »)" onchange="MOI = this.value; renduListe(); renduMesCycles();"></select>
+  <select class="badge-ver" id="sel-moi" title="Ton identité : imposée par ton compte connecté (lien strict compte ↔ profil)" disabled></select>  <!-- v192f : verrouillé -->
   <button class="btn-nouv" id="btn-kpi" onclick="ouvrirConsole()" title="Console de contrôle : KPI de la boîte de réception (charge, délais, activité, équipe) — calculés sur les conversations chargées.">📊 Console</button>
   <button class="btn-nouv" id="btn-auto" onclick="basculerAuto()" title="Rafraîchissement automatique : toutes les minutes, la plateforme relit les messages WhatsApp et les emails réels (tant que les vraies données sont chargées et l'onglet visible). Clique pour activer/désactiver.">🔄 Auto : arrêt</button>
   <button class="btn-nouv" id="btn-theme" onclick="basculerThemeUmob()" title="Basculer le thème visuel : bleu plateforme / couleurs de marque U'mob / mode sombre">🎨 Thème</button>
@@ -7304,6 +7304,7 @@ function appliquerMoiSession(nomComplet) {
       col: COULEURS_PROFILS.filter(function(c){ return utilisees.indexOf(c) < 0; })[0] || COULEURS_PROFILS[0]
     };
     sauvegarderProfils();
+    persisterAction("profil", prenom, PROFILS[prenom]);  /* v192f : le profil du compte est partagé à toute l équipe */
   }
   if (MOI !== prenom) {
     MOI = prenom;
