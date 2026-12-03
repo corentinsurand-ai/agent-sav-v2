@@ -3648,12 +3648,13 @@ function renduProfils() {
   '<div style="color:#a3a08f;font-size:11px;margin-top:10px;">Les profils apparaissent dans « Qui suis-je », l\'assignation, les @mentions et les filtres. L\'icône s\'affiche à côté de chaque message, commentaire et dans la liste.</div>';
 
 }
-function setIcone(n, ic) { PROFILS[n].ic = ic; sauvegarderProfils(); renduProfils(); toutRafraichirProfils(); }
-function setCouleur(n, co) { PROFILS[n].col = co; sauvegarderProfils(); renduProfils(); toutRafraichirProfils(); }
+function setIcone(n, ic) { PROFILS[n].ic = ic; sauvegarderProfils(); renduProfils(); persisterAction("profil", n, PROFILS[n]); toutRafraichirProfils(); }  /* v192e : profils partagés */
+function setCouleur(n, co) { PROFILS[n].col = co; sauvegarderProfils(); renduProfils(); persisterAction("profil", n, PROFILS[n]); toutRafraichirProfils(); }
 function renommerProfil(n) {
   var v = prompt("Nouveau nom du profil :", n); if (!v || v === n) return;
   v = v.trim(); if (!v || PROFILS[v]) { alert("Nom vide ou déjà utilisé."); return; }
   PROFILS[v] = PROFILS[n]; delete PROFILS[n];
+  persisterAction("profil", n, null); persisterAction("profil", v, PROFILS[v]);  /* v192e */
   CONVS.forEach(function(c){
     if (c.assigne === n) c.assigne = v;
     c.fil.forEach(function(m){ if (m.de === n) m.de = v; });
@@ -3666,6 +3667,7 @@ function renommerProfil(n) {
 function supprimerProfil(n) {
   if (!confirm("Supprimer le profil " + n + " ? Ses conversations seront non assignées.")) return;
   delete PROFILS[n];
+  persisterAction("profil", n, null);  /* v192e */
   CONVS.forEach(function(c){
     if (c.assigne === n) c.assigne = null;
     c.fil.forEach(function(m){ if (m.de === n) m.de = null; });
@@ -3678,6 +3680,7 @@ function nouveauProfil() {
   var v = prompt("Prénom du nouveau profil :"); if (!v) return;
   v = v.trim(); if (!v || PROFILS[v]) { alert("Nom vide ou déjà utilisé."); return; }
   PROFILS[v] = { ic: "🧑", col: COULEURS_PROFILS[Object.keys(PROFILS).length % COULEURS_PROFILS.length] };
+  persisterAction("profil", v, PROFILS[v]);  /* v192e */
   sauvegarderProfils();
   toutRafraichirProfils(); renduProfils();
 }
@@ -6689,7 +6692,7 @@ function chargerActions(base, jeton, cb, mode) {  /* C18-RT : cb + mode "auto" p
     .then(function(r) { return r.json(); })
     .then(function(rep) {
       if (!rep || rep.ok !== true || !Array.isArray(rep.actions)) return;
-      var n = 0, nVu = 0, nouveaux = [];  /* C18-RT : nVu (vus) + nouveaux (commentaires des autres) */
+      var n = 0, nVu = 0, nProfil = 0, nouveaux = [];  /* C18-RT : nVu (vus) + nouveaux (commentaires des autres) */
       rep.actions.forEach(function(a) {
         var d = (a && a.detail) || {};
         var cle = String(d.cle || a.contact_id || "");
@@ -6797,6 +6800,20 @@ function chargerActions(base, jeton, cb, mode) {  /* C18-RT : cb + mode "auto" p
               n++;
             }
           }
+        } else if (typ === "profil") {
+          /* v192e : PROFILS PARTAGÉS — un profil créé/renommé/supprimé sur un poste
+             apparaît chez tout le monde (table choix_equipe, comme les autres
+             actions équipe). valeur = null → suppression, sinon {ic,col,ia}. */
+          var pv = null;
+          try { pv = (d.valeur === null || d.valeur === undefined || d.valeur === "") ? null : JSON.parse(String(d.valeur)); } catch (eP1) { pv = null; }
+          if (pv === null) { if (PROFILS[cle]) { delete PROFILS[cle]; nProfil++; } }
+          else {
+            var exP = PROFILS[cle] || {};
+            if (String(exP.ic || "") !== String(pv.ic || "") || String(exP.col || "") !== String(pv.col || "") || !!exP.ia !== !!pv.ia) {
+              PROFILS[cle] = { ic: pv.ic || "🧑", col: pv.col || "#0e5aa7", ia: !!pv.ia };
+              nProfil++;
+            }
+          }
         } else if (typ === "cycle" || typ === "assigne") {
           /* C34-NOTIF-SPAM : « < » strict — ne rejouer que si strictement plus
              récent, sinon chaque refresh auto recomptait toutes les actions
@@ -6893,6 +6910,7 @@ function chargerActions(base, jeton, cb, mode) {  /* C18-RT : cb + mode "auto" p
       /* C18-RT : re-rendu dès qu'une action équipe change (même un simple
          « vu » → les 👁️ se mettent à jour tout seuls). En mode "auto", on
          n'annonce que les commentaires des autres (pas de bruit). */
+      if (nProfil) { sauvegarderProfils(); renduProfils(); toutRafraichirProfils(); }  /* v192e : profils partagés rejoués */
       if (n || nVu) {
         renduListe(); renduFil(); renduMesCycles(); majBadgeNouveaux(); majBadgesCycles(); rafraichirFiche();
         majCarnetSiOuvert();   /* v124 : fiche société créée/supprimée → carnet re-rendu en live */
