@@ -20,7 +20,7 @@
 var imap = require('../lib/imap');
 var mail = require('../lib/mail');
 
-var VERSION = 'C5.3-PJ-13';
+var VERSION = 'C5.3-PJ-14';
 var MAX_PAR_RUN = 25;   /* v46: rattrapage plus rapide (25/run) */
 
 function urlSupabase(chemin) {
@@ -834,6 +834,20 @@ module.exports = async function (req, res) {
         ids_or: (lOr || []).map(function (x) { return x.id; }).slice(-15),
         codes_from_dernier: (lFm && lFm.length) ? Array.from(String(lFm[lFm.length - 1].from_addr || '')).map(function (c) { return c.charCodeAt(0); }) : null,
         dernier_from: (lFm && lFm.length) ? { id: lFm[lFm.length - 1].id, sujet: String(lFm[lFm.length - 1].sujet || '').slice(0, 50), recu_a: lFm[lFm.length - 1].recu_a } : null
+      });
+    }
+
+    // ---- v192c : MODE JOURNAL — dernières entrées de agent_sav.journal (preuves de poll)
+    if (u.searchParams.get('journal') === '1') {
+      var nJ = parseInt(u.searchParams.get('limite') || '40', 10) || 40;
+      var rJ = await fetch(urlSupabase('journal?select=*&order=id.desc&limit=' + Math.min(nJ, 100)), { headers: teteSupa() });
+      var lJ = rJ.ok ? await rJ.json() : [];
+      if (!rJ.ok) return repondre(res, 502, { ok: false, erreur: 'journal ' + rJ.status });
+      var polls = (lJ || []).filter(function (x) { return String(x.etape || '') === 'email_inbox'; });
+      return repondre(res, 200, { ok: true, version: VERSION, mode: 'journal', nb: (lJ || []).length,
+        nb_polls_30: polls.length,
+        polls: polls.slice(0, 12).map(function (x) { return { quand: x.cree_a || x.cree_le || x.date || x.created_at || x.ts || x.id, msg: String(x.message || '').slice(0, 120) }; }),
+        autres: (lJ || []).slice(0, 6).map(function (x) { return { etape: x.etape, msg: String(x.message || '').slice(0, 80) }; })
       });
     }
 
