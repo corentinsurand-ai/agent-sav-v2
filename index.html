@@ -6603,7 +6603,7 @@ function majBadgeAuth() {
     b.textContent = "👤 " + s.utilisateur.nom + (s.utilisateur.role === "admin" ? " (admin)" : "");
     b.classList.add("conncte");
     b.title = "Connecté : " + s.utilisateur.email + " — clique pour te déconnecter";
-    appliquerMoiSession(s.utilisateur.nom);
+    appliquerMoiSession(s.utilisateur.nom, s.utilisateur.email);  /* v192g */
     var bc = document.getElementById("btn-comptes");
     if (bc) bc.style.display = s.utilisateur.role === "admin" ? "" : "none";
   } else {
@@ -6814,6 +6814,11 @@ function chargerActions(base, jeton, cb, mode) {  /* C18-RT : cb + mode "auto" p
               nProfil++;
             }
           }
+        } else if (typ === "compte_profil") {
+          /* v192g : attribution profil <-> compte par l admin — partagée.
+             cle = email du compte, valeur = nom du profil (null = auto). */
+          if (d.valeur) COMPTE_PROFILS[cle] = String(d.valeur); else delete COMPTE_PROFILS[cle];
+          nProfil++;
         } else if (typ === "cycle" || typ === "assigne") {
           /* C34-NOTIF-SPAM : « < » strict — ne rejouer que si strictement plus
              récent, sinon chaque refresh auto recomptait toutes les actions
@@ -6910,7 +6915,7 @@ function chargerActions(base, jeton, cb, mode) {  /* C18-RT : cb + mode "auto" p
       /* C18-RT : re-rendu dès qu'une action équipe change (même un simple
          « vu » → les 👁️ se mettent à jour tout seuls). En mode "auto", on
          n'annonce que les commentaires des autres (pas de bruit). */
-      if (nProfil) { sauvegarderProfils(); renduProfils(); toutRafraichirProfils(); }  /* v192e : profils partagés rejoués */
+      if (nProfil) { sauvegarderProfils(); renduProfils(); toutRafraichirProfils(); try { majBadgeAuth(); } catch (eA) {} }  /* v192g : profil impose re-applique */  /* v192e : profils partagés rejoués */
       if (n || nVu) {
         renduListe(); renduFil(); renduMesCycles(); majBadgeNouveaux(); majBadgesCycles(); rafraichirFiche();
         majCarnetSiOuvert();   /* v124 : fiche société créée/supprimée → carnet re-rendu en live */
@@ -7146,6 +7151,7 @@ function kpiCarte(v, lab, hero) { return '<div class="kpi-carte' + (hero ? " her
 
 /* ==================== C6.3 : panneau admin des comptes ==================== */
 var COMPTES_LISTE = [];
+var COMPTE_PROFILS = {};   /* v192g : email du compte -> profil impose (partage via actions) */
 function baseEtJeton() {
   var s = sessionDe();
   return { base: (localStorage.getItem("umob_api_base") || "https://agent-sav-v2.vercel.app"),
@@ -7186,6 +7192,12 @@ function renduComptes() {
   if (nb) nb.textContent = COMPTES_LISTE.length + " compte" + (COMPTES_LISTE.length > 1 ? "s" : "");
   document.getElementById("comptes-liste").innerHTML = COMPTES_LISTE.map(function(u, i){
     var initiales = String(u.nom || "?").split(/\s+/).map(function(m){ return m.charAt(0); }).join("").substring(0, 2);
+    var assigne = COMPTE_PROFILS[u.email] || "";
+    var selProfils = '<select class="cpt-btn" style="max-width:120px;" onchange="attribuerProfilCompte(' + i + ', this.value)" title="Profil lié à ce compte : identité « Qui suis-je », @mentions. Vide = automatique (prénom du nom du compte).">'+
+      '<option value=""' + (assigne ? "" : " selected") + '>👤 auto : ' + escCpt(String(u.nom || "").trim().split(/\s+/)[0] || "?") + '</option>'+
+      Object.keys(PROFILS).filter(function(n){ return !PROFILS[n].ia; }).map(function(n){
+        return '<option value="' + escCpt(n) + '"' + (assigne === n ? " selected" : "") + '>👤 ' + escCpt(n) + '</option>';
+      }).join("") + '</select>';
     var col = u.role === "admin" ? "#0e5aa7" : "#5A626B";
     var actif = u.actif === true;
     var estMoi = u.email === moi.email;
@@ -7194,10 +7206,18 @@ function renduComptes() {
       '<span class="cpt-infos"><span class="n">' + escCpt(u.nom || u.email) + (estMoi ? " <span style=\"color:#0e5aa7\">(toi)</span>" : "") + '</span><br/>' +
       '<span class="e">' + escCpt(u.email) + " · dernière connexion : " + (u.derniere_connexion ? escCpt(String(u.derniere_connexion).substring(0, 16)).replace("T", " à ") : "jamais") + '</span></span>' +
       '<span class="cpt-badge ' + (u.role === "admin" ? "admin" : "collab") + '">' + (u.role === "admin" ? "admin" : "collaborateur") + '</span>' +
+      selProfils +
       '<button class="cpt-btn" title="Réinitialiser le mot de passe — un nouveau mot de passe aléatoire sera généré et affiché UNE SEULE FOIS (les mots de passe existants ne sont jamais stockés en clair, ils ne peuvent pas être relus)" onclick="reinitCompte(' + i + ')">🔑</button>' +
       '<button class="cpt-btn ' + (actif ? "desact" : "actif") + '" onclick="basculerCompte(' + i + ')">' + (actif ? "Désactiver" : "Réactiver") + '</button>' +
       '</div>';
   }).join("");
+}
+function attribuerProfilCompte(i, v) {  /* v192g : attribution profil <-> compte, partagee a l equipe */
+  var u = COMPTES_LISTE[i]; if (!u) return;
+  v = String(v || "").trim();
+  persisterAction("compte_profil", u.email, v || null);
+  if (v) COMPTE_PROFILS[u.email] = v; else delete COMPTE_PROFILS[u.email];
+  pushNotif("🛡️ Profil de " + (u.nom || u.email) + " : " + (v || "auto (prénom du compte)") + " — appliqué à sa prochaine connexion.");
 }
 function basculerCompte(i) {
   var u = COMPTES_LISTE[i];
@@ -7294,8 +7314,10 @@ function creerCompte() {
    profil actif (messages envoyés, commentaires, « Mes conversations »).
    Si le prénom n'existe pas encore dans PROFILS, on l'ajoute (icône/couleur
    par défaut, modifiable via 👥 Profils). */
-function appliquerMoiSession(nomComplet) {
+function appliquerMoiSession(nomComplet, emailCompte) {  /* v192g : emailCompte pour l attribution explicite */
   var prenom = String(nomComplet || "").trim().split(/\s+/)[0] || "";
+  var force = (emailCompte && COMPTE_PROFILS[emailCompte]) || "";
+  if (force) prenom = force;
   if (!prenom) return;
   if (!PROFILS[prenom]) {
     var utilisees = Object.keys(PROFILS).map(function(n){ return PROFILS[n].col; });
