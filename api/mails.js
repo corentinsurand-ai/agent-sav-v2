@@ -20,7 +20,7 @@
 var imap = require('../lib/imap');
 var mail = require('../lib/mail');
 
-var VERSION = 'C5.3-PJ-10';
+var VERSION = 'C5.3-PJ-11';
 var MAX_PAR_RUN = 25;   /* v46: rattrapage plus rapide (25/run) */
 
 function urlSupabase(chemin) {
@@ -147,6 +147,78 @@ async function purgerFaussesPieces() {
       if (rP.ok) resultat.purgees++; else resultat.erreurs++;
     }
   } catch (e) { resultat.erreurs++; }
+  return resultat;
+}
+
+// v192b : SONDE — recherche par expéditeur dans un dossier IMAP, lecture
+// seule, rien importé ni uploadé. GET ?sonde_pj=1&from=<addr>&dossier=INBOX
+async function sonderPieces(user, pass, host, fromFiltre, dossier) {
+  var boite = await imap.ouvrirBoite({ host: host, user: user, pass: pass });
+  var resultat = { dossier: dossier || 'INBOX', from: fromFiltre || null, uids: [], mails: [], erreurs: 0 };
+  try {
+    await boite.api.command('SELECT "' + String(dossier || 'INBOX').replace(/(["\\])/g, '\\$1') + '"');
+    var rS;
+    if (fromFiltre) rS = await boite.api.command('UID SEARCH FROM "' + String(fromFiltre).replace(/(["\\])/g, '\\$1') + '"');
+    else rS = await boite.api.command('UID SEARCH ALL');
+    var uids = (String(rS).match(/\d+/g) || []).map(Number);
+    resultat.uids = uids.length > 30 ? uids.slice(-30) : uids;
+    uids = resultat.uids;
+    for (var i = uids.length - 1; i >= 0; i--) {
+      var uid = uids[i];
+      try {
+        var brutMsg = await boite.lireMessage(uid);
+        if (!brutMsg) { resultat.erreurs++; continue; }
+        var m = mail.parseMessage(brutMsg);
+        resultat.mails.push({ uid: uid, from: String(m.from_addr || '').slice(0, 50), sujet: String(m.sujet || '').slice(0, 60), date: m.date || null, message_id: m.message_id || null, taille: brutMsg.length, pieces: (m.pieces || []).length, parts: (m.parts_diag || []) });
+      } catch (eM) { resultat.erreurs++; }
+    }
+  } finally { try { await boite.finir(); } catch (e) {} }
+  return resultat;
+}
+
+// v192b : IMPORT CIBLE — réimporte UN uid précis d'un dossier (cas d'un mail
+// sauté par le poll : insert échoué puis curseur avancé). GET ?importer_uid=470
+async function importerUid(user, pass, host, uid, dossier) {
+  var boite = await imap.ouvrirBoite({ host: host, user: user, pass: pass });
+  var resultat = { uid: uid, dossier: dossier || 'INBOX/1. RESPOND', ok: false, erreur: null, taille: 0, insere: false };
+  try {
+    await boite.api.command('SELECT "' + String(dossier || 'INBOX/1. RESPOND').replace(/(["\\])/g, '\\$1') + '"');
+    var brutMsg = await boite.lireMessage(uid);
+    if (!brutMsg) { resultat.erreur = 'UID illisible dans ' + dossier; return resultat; }
+    resultat.taille = brutMsg.length;
+    var m = mail.parseMessage(brutMsg);
+    if (!m.message_id) { resultat.erreur = 'message_id illisible'; return resultat; }
+    if (await dejaEnBase(m.message_id)) { resultat.ok = true; resultat.insere = false; resultat.erreur = 'deja en base (doublon)'; return resultat; }
+    var messageId = (m.message_id && m.message_id !== 'null') ? m.message_id : ('imap-uid-' + dossier + '-' + uid + '@agent-sav');
+    var d = m.date ? new Date(m.date) : null;
+    var recuIso = (d && !isNaN(d.getTime())) ? d.toISOString() : new Date().toISOString();
+    var piecesMeta = [];
+    if (Array.isArray(m.pieces) && m.pieces.length) piecesMeta = await uploaderPieces(messageId, m.pieces);
+    var ligne = {
+      message_id: messageId, sens: 'entrant', from_addr: m.from_addr,
+      from_nom: nettoyer(m.from_nom) || null, to_addr: user,
+      sujet: nettoyer(m.sujet), texte: nettoyer(m.texte),
+      brut: Object.assign({ uid_imap: uid, folder: dossier, source: 'imap' }, piecesMeta.length ? { pieces: piecesMeta } : {}),
+      recu_a: recuIso, lu: false
+    };
+    var rIns = await fetch(urlSupabase('emails'), {
+      method: 'POST',
+      headers: Object.assign({}, teteSupa(), { 'Content-Profile': 'agent_sav', 'Prefer': 'return=minimal' }),
+      body: JSON.stringify([ligne])
+    });
+    if (!rIns.ok) {
+      ligne.texte = String(ligne.texte || '').substring(0, 4000);
+      ligne.brut = { uid_imap: uid, folder: dossier, source: 'imap' };
+      rIns = await fetch(urlSupabase('emails'), {
+        method: 'POST',
+        headers: Object.assign({}, teteSupa(), { 'Content-Profile': 'agent_sav', 'Prefer': 'return=minimal' }),
+        body: JSON.stringify([ligne])
+      });
+    }
+    resultat.ok = rIns.ok;
+    resultat.insere = rIns.ok;
+    if (!rIns.ok) { var tx = ''; try { tx = await rIns.text(); } catch (e) {} resultat.erreur = 'HTTP ' + rIns.status + ' — ' + tx.substring(0, 200); }
+  } finally { try { await boite.finir(); } catch (e) {} }
   return resultat;
 }
 
@@ -695,6 +767,20 @@ module.exports = async function (req, res) {
     if (u.searchParams.get('purge_pj') === '1') {
       var purge = await purgerFaussesPieces();
       return repondre(res, 200, Object.assign({ ok: true, brique: 'C5.2', mode: 'purge_pj', version: VERSION }, purge));
+    }
+
+    if (u.searchParams.get('sonde_pj') === '1') {
+      var hostS = process.env.SMTP_HOST, userS = process.env.SMTP_USER, passS = process.env.SMTP_PASS;
+      if (!hostS || !userS || !passS) return repondre(res, 500, { ok: false, erreur: 'config SMTP absente' });
+      try { return repondre(res, 200, Object.assign({ ok: true, brique: 'C5.2', mode: 'sonde_pj', version: VERSION }, await sonderPieces(userS, passS, hostS, u.searchParams.get('from'), u.searchParams.get('dossier') || 'INBOX'))); }
+      catch (eS) { return repondre(res, 502, { ok: false, erreur: String(eS && eS.message || eS).substring(0, 300) }); }
+    }
+
+    if (u.searchParams.get('importer_uid')) {
+      var hostI = process.env.SMTP_HOST, userI = process.env.SMTP_USER, passI = process.env.SMTP_PASS;
+      if (!hostI || !userI || !passI || !process.env.SUPABASE_URL || !process.env.SUPABASE_SERVICE_KEY) return repondre(res, 500, { ok: false, erreur: 'config SMTP/Supabase absente' });
+      try { return repondre(res, 200, Object.assign({ ok: true, brique: 'C5.2', mode: 'importer_uid', version: VERSION }, await importerUid(userI, passI, hostI, parseInt(u.searchParams.get('importer_uid'), 10), u.searchParams.get('dossier') || 'INBOX/1. RESPOND'))); }
+      catch (eI) { return repondre(res, 502, { ok: false, erreur: String(eI && eI.message || eI).substring(0, 300) }); }
     }
 
     var veutPoll = u.searchParams.get('poll') === '1' || corps.poll === 1 || corps.poll === '1';
