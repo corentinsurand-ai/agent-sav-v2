@@ -5289,7 +5289,7 @@ function rafraichirFiche() {
           return (sc.length ? filtre + sc.map(function(x){
             return '<div class="ligne-ctc" style="flex-direction:column;align-items:flex-start;gap:2px;">' +
               '<span><b style="color:#0e5aa7;"> ' + x.plaque + '</b> <span class="petit">· ' + x.produit + '</span>' +
-              (x.cours ? ' <span class="cy">' + (x.cours === "oui" ? "contrat en cours" : "contrat non en cours") + '</span>' : '') + '</span>' +
+              (x.cours ? ' <span class="cy">' + (x.cours === "oui" ? "contrat en cours" : "contrat terminé") + '</span>' : '') + '</span>' +
               '<span class="petit"> ' + x.contrat +
                 (x.pack ? ' · pack ' + x.pack : '') +
                 ((x.debut || x.fin) ? ' · ' + x.debut + ' → ' + x.fin : '') +
@@ -5551,7 +5551,7 @@ function scootersHtml(s) {
   var sc = FILTRE_PARC ? s.scooters.filter(function(x){ return normAdrSite(x.adresse) === FILTRE_PARC; }) : s.scooters;
   return (sc.length ? filtre + sc.map(function(x) {
     var detail = (x.pack || x.debut || x.fin)
-      ? ((x.pack ? 'pack ' + x.pack : '') + ((x.debut || x.fin) ? (x.pack ? ' · ' : '') + x.debut + ' → ' + x.fin : '') + (x.cours ? ((x.pack || x.debut || x.fin) ? ' · ' : '') + (x.cours === 'oui' ? 'contrat en cours' : 'contrat non en cours') : ''))
+      ? ((x.pack ? 'pack ' + x.pack : '') + ((x.debut || x.fin) ? (x.pack ? ' · ' : '') + x.debut + ' → ' + x.fin : '') + (x.cours ? ((x.pack || x.debut || x.fin) ? ' · ' : '') + (x.cours === 'oui' ? 'contrat en cours' : 'contrat terminé') : ''))
       : x.contrat;
     return '<div class="scoot-ligne"><b>🛵 ' + x.plaque + '</b> · ' + x.produit +
       '<span class="petit"> ' + detail + (x.adresse ? ' · ' + x.adresse : '') + '</span></div>';
