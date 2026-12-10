@@ -1931,10 +1931,16 @@ function renduBoiteOutils() {
         '<div style="display:flex;justify-content:flex-end;margin-top:8px;"><button class="btn primaire" onclick="creerRaccourci()">➕ Créer ce raccourci</button></div>' +
       '</div>';
   } else {
-    corps.innerHTML = '<div class="bo-liste">' +
+    corps.innerHTML =
+      '<div style="display:flex;flex-wrap:wrap;gap:6px;margin-bottom:10px;">' +
+      '<span onclick="filtreFamilleWa(null)" style="padding:2px 10px;border-radius:99px;font-size:11px;font-weight:600;cursor:pointer;user-select:none;' + (FAM_WA_CHOISIE ? 'background:var(--card);color:#3a4a60;border:1px solid var(--bord2);' : 'background:#0e5aa7;color:#fff;border:1px solid #0e5aa7;') + '" title="Afficher tous les modèles">Tous · ' + MODELES_WA.length + '</span>' +
       famillesWa().map(function(fam){
-        var replie = !!FAM_REPLIEES_WA[fam.nom];
-        var items = fam.modeles.map(function(mo){
+        var on = FAM_WA_CHOISIE === fam.nom;
+        return '<span onclick="filtreFamilleWa(\'' + fam.nom + '\')" style="padding:2px 10px;border-radius:99px;font-size:11px;font-weight:600;cursor:pointer;user-select:none;' + (on ? 'background:#0e5aa7;color:#fff;border:1px solid #0e5aa7;' : 'background:var(--card);color:#3a4a60;border:1px solid var(--bord2);') + '" title="N\'afficher que les modèles « ' + fam.nom + ' »">' + fam.ico + ' ' + fam.nom + ' · ' + fam.modeles.length + '</span>';
+      }).join("") +
+      '</div>' +
+      '<div class="bo-liste">' +
+      modelesWaAffiches().map(function(mo){
         var txt = remplaceChamps(mo.txt, c || { nom: "", contact: {} });
         var catCls = mo.categorie === "Marketing" ? "background:#fdeedd;color:#b06a00;" : "background:#e0f5ec;color:#1d7a4f;";
         var stCls = mo.statut === "Actif" ? "background:#e2f0fc;color:#0e5aa7;" : "background:#fdf0e6;color:#c05621;";
@@ -1947,15 +1953,7 @@ function renduBoiteOutils() {
             '<button class="btn" style="margin-left:auto;font-size:10px;padding:3px 9px;border:1px solid var(--bord2);background:#F3F5F2;border-radius:99px;cursor:pointer;" title="Ne pas envoyer : copie simplement le texte dans la zone de saisie pour le modifier" onclick="event.stopPropagation();insererDepuisOutils(' + JSON.stringify(mo.txt).replace(/"/g, "&quot;") + ')">✏ Insérer</button>' +
           '</div>' +
           '<div class="bo-txt" style="cursor:pointer;">' + txt + '</div></div>';
-              }).join("");
-        return '<div style="border:1px solid var(--bord2);border-radius:10px;padding:6px 8px;margin-bottom:6px;background:var(--card);">' +
-          '<div onclick="basculerFamilleWa(\'' + fam.nom + '\')" style="display:flex;align-items:center;gap:7px;cursor:pointer;padding:4px 2px;user-select:none;" title="Replier / déplier cette catégorie">' +
-            '<span style="font-size:14px;line-height:1;">' + fam.ico + '</span>' +
-            '<b style="font-size:12px;color:#0e5aa7;">' + fam.nom + '</b>' +
-            '<span style="font-size:9.5px;font-weight:700;padding:1px 8px;border-radius:99px;background:#eef4fb;color:#3a4a60;">' + fam.modeles.length + '</span>' +
-            '<span style="margin-left:auto;font-size:10px;color:#8a94a0;">' + (replie ? "▸" : "▾") + '</span>' +
-          '</div>' + (replie ? "" : items) + '</div>';
-      }).join("") + '</div>' +
+                    }).join("") + '</div>' +
       '<div style="color:#9aa4b1;font-size:11px;">Vrais modèles du compte WhatsApp Business U\'MOB (relevés au Gestionnaire WhatsApp — mise à jour le 07/12/2026) — <b>cliquer sur un modèle l\'ENVOIE directement</b> en mode template WhatsApp (passe hors fenêtre de 24 h) ; « ✏ Insérer » copie juste le texte dans la zone de saisie.</div>';
   }
 }
@@ -3456,10 +3454,12 @@ var FAMILLES_WA = [
   ["⏰", "Relances & paiement", ["relance_avant_cloture", "relance_suite_mail", "relance_demande_incomplete", "attente_pre_auto"]],
   ["💼", "Offres commerciales", ["proposition_renouvellement", "pack_confortplus", "pas_de_location_pro_part"]]
 ];
-var FAM_REPLIEES_WA = {};
-function basculerFamilleWa(nom) {
-  if (FAM_REPLIEES_WA[nom]) delete FAM_REPLIEES_WA[nom]; else FAM_REPLIEES_WA[nom] = 1;
-  renduBoiteOutils();
+var FAM_WA_CHOISIE = null;   /* C41-FAM-2 : null = toutes les familles */
+function filtreFamilleWa(nom) { FAM_WA_CHOISIE = nom; renduBoiteOutils(); }
+function modelesWaAffiches() {
+  if (!FAM_WA_CHOISIE) return MODELES_WA.slice();
+  var fams = famillesWa().filter(function(f){ return f.nom === FAM_WA_CHOISIE; });
+  return fams.length ? fams[0].modeles : [];
 }
 function famillesWa() {
   var fams = FAMILLES_WA.map(function(f){ return { ico: f[0], nom: f[1], modeles: [] }; });
@@ -7643,7 +7643,7 @@ function notifierSysteme(convs) {
    ex. superviseur sur son propre n°) n'est plus écrasé par le contact
    principal de la société accroché au mauvais téléphone, et le nom de ligne
    vient de la colonne « Contact principal » du Sheet. */
-var VER_FRONT = 'V192 · Koenig · C41-FAM';
+var VER_FRONT = 'V193 · Koenig · C41-FAM-2';
 try { var bv = document.getElementById('badge-ver'); if (bv) bv.textContent = VER_FRONT; } catch (e) {}
 majEquipe(); majSaisieC2();
 majBadgeAuth(); majBadgeAuto(); verifierSession();
