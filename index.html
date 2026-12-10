@@ -1932,7 +1932,9 @@ function renduBoiteOutils() {
       '</div>';
   } else {
     corps.innerHTML = '<div class="bo-liste">' +
-      MODELES_WA.map(function(mo){
+      famillesWa().map(function(fam){
+        var replie = !!FAM_REPLIEES_WA[fam.nom];
+        var items = fam.modeles.map(function(mo){
         var txt = remplaceChamps(mo.txt, c || { nom: "", contact: {} });
         var catCls = mo.categorie === "Marketing" ? "background:#fdeedd;color:#b06a00;" : "background:#e0f5ec;color:#1d7a4f;";
         var stCls = mo.statut === "Actif" ? "background:#e2f0fc;color:#0e5aa7;" : "background:#fdf0e6;color:#c05621;";
@@ -1945,6 +1947,14 @@ function renduBoiteOutils() {
             '<button class="btn" style="margin-left:auto;font-size:10px;padding:3px 9px;border:1px solid var(--bord2);background:#F3F5F2;border-radius:99px;cursor:pointer;" title="Ne pas envoyer : copie simplement le texte dans la zone de saisie pour le modifier" onclick="event.stopPropagation();insererDepuisOutils(' + JSON.stringify(mo.txt).replace(/"/g, "&quot;") + ')">✏ Insérer</button>' +
           '</div>' +
           '<div class="bo-txt" style="cursor:pointer;">' + txt + '</div></div>';
+              }).join("");
+        return '<div style="border:1px solid var(--bord2);border-radius:10px;padding:6px 8px;margin-bottom:6px;background:var(--card);">' +
+          '<div onclick="basculerFamilleWa(\'' + fam.nom + '\')" style="display:flex;align-items:center;gap:7px;cursor:pointer;padding:4px 2px;user-select:none;" title="Replier / déplier cette catégorie">' +
+            '<span style="font-size:14px;line-height:1;">' + fam.ico + '</span>' +
+            '<b style="font-size:12px;color:#0e5aa7;">' + fam.nom + '</b>' +
+            '<span style="font-size:9.5px;font-weight:700;padding:1px 8px;border-radius:99px;background:#eef4fb;color:#3a4a60;">' + fam.modeles.length + '</span>' +
+            '<span style="margin-left:auto;font-size:10px;color:#8a94a0;">' + (replie ? "▸" : "▾") + '</span>' +
+          '</div>' + (replie ? "" : items) + '</div>';
       }).join("") + '</div>' +
       '<div style="color:#9aa4b1;font-size:11px;">Vrais modèles du compte WhatsApp Business U\'MOB (relevés au Gestionnaire WhatsApp — mise à jour le 07/12/2026) — <b>cliquer sur un modèle l\'ENVOIE directement</b> en mode template WhatsApp (passe hors fenêtre de 24 h) ; « ✏ Insérer » copie juste le texte dans la zone de saisie.</div>';
   }
@@ -3436,6 +3446,34 @@ var MODELES_WA = [
   { nom: "proposition_renouvellement", categorie: "Marketing", langue: "fr", statut: "Actif", variables: false,
     txt: "Bonjour, votre flotte de scooters U'mob peut être renouvelée ! Souhaitez-vous être rappelé(e) pour en discuter ?" }
 ];
+
+/* ===== C41-FAM : familles de modèles WA — le menu « Modèles WA » regroupe
+   les modèles par catégorie repliable (clic sur l'en-tête), pour s'y retrouver vite. ===== */
+var FAMILLES_WA = [
+  ["🔧", "Maintenance & passages", ["proposition_passage_maintenance", "proposition_maintenance_v2", "proposition_de_passage", "prop_passage_maintenance"]],
+  ["✅", "Confirmations de demande", ["confirmation_demande_complete", "validation_inter", "confirmation_commande_expedition"]],
+  ["❓", "Demandes de précisions", ["suite_demande_sav", "demande_complement_information", "reprise_contact", "reprise_echange", "reprise_telephone", "repris_apres_collegue", "reprise_apres_formulaire"]],
+  ["⏰", "Relances & paiement", ["relance_avant_cloture", "relance_suite_mail", "relance_demande_incomplete", "attente_pre_auto"]],
+  ["💼", "Offres commerciales", ["proposition_renouvellement", "pack_confortplus", "pas_de_location_pro_part"]]
+];
+var FAM_REPLIEES_WA = {};
+function basculerFamilleWa(nom) {
+  if (FAM_REPLIEES_WA[nom]) delete FAM_REPLIEES_WA[nom]; else FAM_REPLIEES_WA[nom] = 1;
+  renduBoiteOutils();
+}
+function famillesWa() {
+  var fams = FAMILLES_WA.map(function(f){ return { ico: f[0], nom: f[1], modeles: [] }; });
+  fams.push({ ico: "📦", nom: "Autres modèles", modeles: [] });
+  MODELES_WA.forEach(function(mo){
+    var mis = false;
+    for (var i = 0; i < FAMILLES_WA.length; i++) {
+      if (FAMILLES_WA[i][2].indexOf(mo.nom) >= 0) { fams[i].modeles.push(mo); mis = true; break; }
+    }
+    if (!mis) fams[fams.length - 1].modeles.push(mo);
+  });
+  return fams.filter(function(f){ return f.modeles.length > 0; });
+}
+
 /* ===== C7-PROP-1 : proposition de maintenance automatique ================
    ⚠ MODÈLE WHATSAPP APPROUVÉ OBLIGATOIRE : un message proactif (hors fenêtre
    de 24 h) doit partir d'un modèle validé par WhatsApp (règle Meta).
@@ -7605,7 +7643,7 @@ function notifierSysteme(convs) {
    ex. superviseur sur son propre n°) n'est plus écrasé par le contact
    principal de la société accroché au mauvais téléphone, et le nom de ligne
    vient de la colonne « Contact principal » du Sheet. */
-var VER_FRONT = 'V191 · Koenig · PJ emails';
+var VER_FRONT = 'V192 · Koenig · C41-FAM';
 try { var bv = document.getElementById('badge-ver'); if (bv) bv.textContent = VER_FRONT; } catch (e) {}
 majEquipe(); majSaisieC2();
 majBadgeAuth(); majBadgeAuto(); verifierSession();
