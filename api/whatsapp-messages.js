@@ -1,4 +1,3 @@
-// ============================================================================
 // Agent SAV U'mob v2 — C4 : /api/whatsapp-messages — lecture des messages
 // WhatsApp enregistrés (plateforme maison C1/C4/C2)
 //
@@ -36,7 +35,7 @@
 // Réponses : 200 ; 401 secret ; 405 méthode ; 500 config/Supabase.
 // ============================================================================
 
-var VERSION = 'C4-JOURNAL-2';
+var VERSION = 'C4-MEDIA-4';
 var SCHEMA = 'agent_sav';
 
 // null tant que la présence des colonnes C2 n'est pas confirmée ;
@@ -310,9 +309,16 @@ module.exports = async function handler(req, res) {
         return res.status(500).json({ ok: false, erreur: 'Supabase wa_messages ' + rB.status + ' — ' + corpsB.substring(0, 300) });
       }
       var rows = corpsB ? JSON.parse(corpsB) : [];
+      // C40-PHOTOS-2 (14/12) : force_media=1 re-traite TOUS les médias des 7
+      // derniers jours, y compris ceux qui ont déjà une URL — utilisée quand
+      // les fichiers ont disparu du bucket (404 NoSuchKey) : stockerMedia
+      // re-télécharge depuis Meta (ids valables 7 j) et re-uploade (x-upsert).
+      var forcer = paramDe(req, 'force_media') === '1';
       var aTraiter = rows.filter(function(r0) {
         var md = media.mediaDeBrut(r0.brut);
-        return md && !(r0.brut && r0.brut._media && r0.brut._media.url);
+        if (!md) return false;
+        if (forcer) return true;
+        return !(r0.brut && r0.brut._media && r0.brut._media.url);
       });
       var tranche = aTraiter.slice(0, 10);
       var stockes = 0;
@@ -342,6 +348,7 @@ module.exports = async function handler(req, res) {
       }));
       return res.status(200).json({
         ok: true, brique: 'C4', version: VERSION, mode: 'backfill_media',
+        force: forcer,
         total: rows.length, a_traiter: aTraiter.length, traites: tranche.length, stockes: stockes
       });
     } catch (e) {
