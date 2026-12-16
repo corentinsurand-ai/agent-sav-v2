@@ -82,11 +82,11 @@ module.exports = async function handler(req, res) {
     rT = await fetch(urlT, { headers: { 'Authorization': 'Bearer ' + token } });
     corpsT = await rT.text();
   } catch (e) {
-    return res.status(502).json({ ok: false, erreur: 'Meta injoignable : ' + String((e && e.message) || e), version: VERSION });
+    return res.status(200).json({ ok: false, erreur: 'Meta injoignable : ' + String((e && e.message) || e), version: VERSION });
   }
   if (!rT.ok) {
     // repli : si «me» échoue, proposer d'appeler avec le waba explicite
-    return res.status(502).json({
+    return res.status(200).json({
       ok: false, erreur: 'Meta ' + rT.status, detail: corpsT.substring(0, 500), version: VERSION,
       indice: source === 'me'
         ? 'GET /me/message_templates a echoue — rappelle avec &waba=<WABA_ID> (visible dans l URL du Gestionnaire WhatsApp : ?wid=...)'
