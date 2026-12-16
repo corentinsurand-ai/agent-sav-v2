@@ -3556,7 +3556,7 @@ function dicter() {
   if (DICTEE_ON) { if (REC_VOCAL) REC_VOCAL.stop(); return; }
   var SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) { alert("La dictée vocale n'est pas disponible dans ce navigateur — utilise Chrome ou Edge."); return; }
-  if (inp.disabled) { pushNotif("Bascule d'abord en MODE ÉCRITURE (C2) pour dicter un message."); return; }
+  if (inp.disabled) { pushNotif("Ouvre d'abord une conversation dans la liste de gauche pour dicter un message."); return; }
   REC_VOCAL = new SR();
   REC_VOCAL.lang = "fr-FR";
   REC_VOCAL.continuous = true;
@@ -3622,7 +3622,7 @@ function joindreFichier(inp) {  try {
     var f = inp.files && inp.files[0];
     if (!f) return;
     var c = convParId(SELID);
-    if (!c || !ACTIF) { inp.value = ""; alert("Active d\\'abord le MODE ÉCRITURE (C2) et ouvre une conversation."); return; }
+    if (!c || !ACTIF) { inp.value = ""; alert("Ouvre d'abord une conversation : clique sur un client dans la liste de gauche, puis choisis ton fichier. (Astuce : après un rechargement de la page, aucune conversation n'est pré-ouverte.)"); return; }
     /* v127 : canal Email en vraies données → la PJ s'ajoute au mail en cours
        de rédaction (lu en base64, envoyé avec le POST /api/email-send). */
     if ((CANAL_ENVOI === "Email" || CANAL_ENVOI === "WhatsApp") && VRAIES_DONNEES) {   /* v143 C43-PJ-WA : PJ aussi en canal WhatsApp */
@@ -3925,7 +3925,7 @@ function majHauteurSaisie() {
 }
 function envoyerMessage() {
   if (!ACTIF || ENVOI_EN_COURS) return;
-  var c = convParId(SELID); if (!c) return;
+  var c = convParId(SELID); if (!c) { pushNotif("⚠ Ouvre d'abord une conversation : clique sur un client dans la liste de gauche pour écrire ou joindre un fichier."); return; }   /* v199 : plus d'échec silencieux sans conversation ouverte */
   var inp = document.getElementById("nv-msg");
   var v = ((inp && inp.value) || "").trim(); if (!v && !PJ_BROUILLON.length) return;   /* v143 : envoi possible avec PJ seule */
   // Brique C2 : conversation WhatsApp réelle → envoi via la Cloud API
@@ -7662,7 +7662,7 @@ function notifierSysteme(convs) {
    ex. superviseur sur son propre n°) n'est plus écrasé par le contact
    principal de la société accroché au mauvais téléphone, et le nom de ligne
    vient de la colonne « Contact principal » du Sheet. */
-var VER_FRONT = 'v198 · Koenig · TPL-MAINT-V4';
+var VER_FRONT = 'v199 · Koenig · C2-OUVRE-CONV';
 try { var bv = document.getElementById('badge-ver'); if (bv) bv.textContent = VER_FRONT; } catch (e) {}
 majEquipe(); majSaisieC2();
 majBadgeAuth(); majBadgeAuto(); verifierSession();
