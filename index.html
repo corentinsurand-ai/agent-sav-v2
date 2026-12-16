@@ -1,3 +1,4 @@
+<!doctype html>
 <html lang="fr">
 <head>
 <meta charset="UTF-8" />
@@ -3419,7 +3420,7 @@ var MODELES_WA = [
      « Actif » = approuvé/utilisable chez Meta. ===== */
   { nom: "proposition_passage_maintenance", categorie: "Marketing", langue: "fr", statut: "Actif", variables: false,
     txt: "Bonjour, notre technicien sera dans votre secteur prochainement. Souhaitez-vous un passage pour la maintenance de votre matériel à cette occasion ?\nService client U'MOB" },
-  { nom: "proposition_maintenance_v2", categorie: "Marketing", langue: "fr", statut: "En cours d'examen", variables: false,
+  { nom: "proposition_maintenance_v2", categorie: "Marketing", langue: "fr", statut: "Actif", variables: false,   /* v196 TPL-MAINT-V2 : APPROVED confirmé dans WhatsApp Manager le 16/12 */
     txt: "Bonjour, notre technicien sera dans votre secteur prochainement. Souhaitez-vous une maintenance ? Le déplacement et la main d'œuvre liée au remplacement des consommables sont inclus dans votre pack d'entretien.\nService client U'MOB" },
   { nom: "proposition_de_passage", categorie: "Marketing", langue: "fr", statut: "Actif", variables: false,
     txt: "Bonjour,\nNotre technicien tourne prochainement dans votre secteur. Des pneus ou plaquettes à changer ? Besoin d'une révision en état partielle ou complète (rétroviseur, carénages, ...) ?\nService client U'MOB" },
@@ -7661,7 +7662,7 @@ function notifierSysteme(convs) {
    ex. superviseur sur son propre n°) n'est plus écrasé par le contact
    principal de la société accroché au mauvais téléphone, et le nom de ligne
    vient de la colonne « Contact principal » du Sheet. */
-var VER_FRONT = 'v195 · Koenig · C43-PJ-RENDU';
+var VER_FRONT = 'v196 · Koenig · TPL-MAINT-V2';
 try { var bv = document.getElementById('badge-ver'); if (bv) bv.textContent = VER_FRONT; } catch (e) {}
 majEquipe(); majSaisieC2();
 majBadgeAuth(); majBadgeAuto(); verifierSession();
