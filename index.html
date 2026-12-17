@@ -4028,8 +4028,8 @@ function envoyerMessageWaReel(c, inp, v) {
     var wamids = rep.j.wamids || (rep.j.wamid ? [rep.j.wamid] : []);
     var nomsPj = PJ_BROUILLON.map(function (p) { return p.nom; }).join(", ");
     if (v) c.fil.push({ qui: "agent", de: MOI, t: h, txt: v, canal: "WhatsApp", wa: true, st: "envoye", wamid: (wamids[0] || ""), pj: nomsPj || undefined, ts: new Date().toISOString() });   /* v106: wamid dédup · v121: ts · v143: pj */
-    try { outboxAjouter({ tel: String((c.contact && c.contact.tel) || "").replace(/\D/g, ""), de: MOI, t: h, txt: v || ("📎 " + nomsPj), wamid: (wamids[0] || ""), ts: new Date().toISOString(), pj: nomsPj || undefined }); } catch (e) {} /* v202 OUTBOX */
     else PJ_BROUILLON.forEach(function (p, i) { c.fil.push({ qui: "agent", de: MOI, t: h, txt: "📎 " + p.nom, canal: "WhatsApp", wa: true, st: "envoye", wamid: (wamids[i] || ""), pj: p.nom, taille: tailleFmt(p.taille), ts: new Date().toISOString() }); });
+    try { outboxAjouter({ tel: String((c.contact && c.contact.tel) || "").replace(/\D/g, ""), de: MOI, t: h, txt: v || ("📎 " + nomsPj), wamid: (wamids[0] || ""), ts: new Date().toISOString(), pj: nomsPj || undefined }); } catch (e) {} /* v202 OUTBOX */
     if (rep.j.persiste === false) { c.fil.forEach(function(mm){ if (mm.wamid && wamids.indexOf(mm.wamid) >= 0) mm.nonPersiste = true; }); pushNotif("⚠ Message envoyé chez WhatsApp mais NON enregistré en local (panne Supabase) — bulle marquée ⚠, elle disparaîtra au rechargement"); } /* v201 */
     c.extrait = v || ("📎 " + nomsPj); c.lu = true; c.heure = h; c.delai = "à l'instant";
     c.dateLbl = dateLblDe(c, 0);
