@@ -2543,6 +2543,25 @@ function qualifierCycleRio(c, cy) {
 }
 /* C45-INCR : dernier id wa_messages vu par ce navigateur — chargement
    incrémental (depuis_id) au lieu des 1000 derniers messages à chaque tick. */
+/* v202 OUTBOX-NO-LOSS : tout message envoyé depuis la plateforme est aussi
+   écrit dans un outbox local (localStorage). Au chargement, l'outbox est
+   refusionné dans les conversations (dédup par wamid via fusionnerFil) → même
+   si l'insert Supabase a échoué côté serveur (envoi OK chez Meta, bulle posée,
+   mais ligne absente : flag persiste=false), le message réapparaît après
+   rechargement avec son tag ⚠. Plus aucune bulle "envoyée" ne disparaît. */
+function outboxLire() { try { var o = JSON.parse(localStorage.getItem("umob_outbox") || "[]"); return Array.isArray(o) ? o : []; } catch (e) { return []; } }
+function outboxAjouter(m) { try { var o = outboxLire(); o.push(m); if (o.length > 800) o = o.slice(-800); localStorage.setItem("umob_outbox", JSON.stringify(o)); } catch (e) {} }
+function fusionnerOutbox(c) {
+  if (!c || !c.contact || !c.contact.tel) return;
+  var d = String(c.contact.tel).replace(/\D/g, "");
+  if (!d) return;
+  var o = outboxLire().filter(function(m){ return String(m.tel || "").replace(/\D/g, "") === d; });
+  if (!o.length) return;
+  var fil = o.map(function(m) {
+    return { qui: "agent", de: m.de || MOI, t: m.t, txt: String(m.txt || ""), canal: "WhatsApp", wa: true, st: "envoye", wamid: m.wamid || "", ts: m.ts, pj: m.pj, nonPersiste: true };
+  });
+  fusionnerFil(c, fil);
+}
 var WA_DERNIER_ID = 0;
 function chargerMessagesWhatsApp(base, secret, cb) {
   /* email du carnet correspondant à un numéro (repli : 9 derniers chiffres) */
@@ -2719,6 +2738,7 @@ function chargerMessagesWhatsApp(base, secret, cb) {
          prend ce nom (ex. R → Radoine BEN DAHMANE, gérant RICA). */
       var renommes = renommerConvsDepuisSheet();
       if (renommes) { renduListe(); renduFil(); pushLog("✏️ " + renommes + " conversation(s) renommée(s) depuis le Sheet."); }
+      try { CONVS.forEach(function(c){ if (c && c.wa) fusionnerOutbox(c); }); } catch (e) {} /* v202 OUTBOX */
       if (cb) cb();                                // emails ensuite (fusion multi-canal)
     })
     .catch(function() { if (cb) cb(); /* brique C4 pas encore configurée — silencieux */ });
@@ -4008,6 +4028,7 @@ function envoyerMessageWaReel(c, inp, v) {
     var wamids = rep.j.wamids || (rep.j.wamid ? [rep.j.wamid] : []);
     var nomsPj = PJ_BROUILLON.map(function (p) { return p.nom; }).join(", ");
     if (v) c.fil.push({ qui: "agent", de: MOI, t: h, txt: v, canal: "WhatsApp", wa: true, st: "envoye", wamid: (wamids[0] || ""), pj: nomsPj || undefined, ts: new Date().toISOString() });   /* v106: wamid dédup · v121: ts · v143: pj */
+    try { outboxAjouter({ tel: String((c.contact && c.contact.tel) || "").replace(/\D/g, ""), de: MOI, t: h, txt: v || ("📎 " + nomsPj), wamid: (wamids[0] || ""), ts: new Date().toISOString(), pj: nomsPj || undefined }); } catch (e) {} /* v202 OUTBOX */
     else PJ_BROUILLON.forEach(function (p, i) { c.fil.push({ qui: "agent", de: MOI, t: h, txt: "📎 " + p.nom, canal: "WhatsApp", wa: true, st: "envoye", wamid: (wamids[i] || ""), pj: p.nom, taille: tailleFmt(p.taille), ts: new Date().toISOString() }); });
     if (rep.j.persiste === false) { c.fil.forEach(function(mm){ if (mm.wamid && wamids.indexOf(mm.wamid) >= 0) mm.nonPersiste = true; }); pushNotif("⚠ Message envoyé chez WhatsApp mais NON enregistré en local (panne Supabase) — bulle marquée ⚠, elle disparaîtra au rechargement"); } /* v201 */
     c.extrait = v || ("📎 " + nomsPj); c.lu = true; c.heure = h; c.delai = "à l'instant";
@@ -4068,6 +4089,7 @@ function envoyerModeleWa(nomModele) {
       return;
     }
     c.fil.push({ qui: "agent", de: MOI, t: h, txt: txtAff, canal: "WhatsApp", wa: true, st: "envoye", tpl: mo.nom, wamid: (rep.j.wamid || ""), ts: new Date().toISOString(), nonPersiste: rep.j.persiste === false ? true : undefined });   /* v106 · v121 · v201 */
+    try { outboxAjouter({ tel: dest, de: MOI, t: h, txt: txtAff, wamid: rep.j.wamid || "", ts: new Date().toISOString() }); } catch (e) {} /* v202 OUTBOX */
     c.extrait = txtAff; c.lu = true; c.heure = h; c.delai = "à l'instant";
     c.dateLbl = dateLblDe(c, 0);
     renduFil(); renduListe(); rafraichirFiche(); majBadgeNouveaux();
@@ -7692,7 +7714,7 @@ function notifierSysteme(convs) {
    ex. superviseur sur son propre n°) n'est plus écrasé par le contact
    principal de la société accroché au mauvais téléphone, et le nom de ligne
    vient de la colonne « Contact principal » du Sheet. */
-var VER_FRONT = 'v201 · Koenig · PERSISTE-1';
+var VER_FRONT = 'v202 · Koenig · OUTBOX-NO-LOSS';
 try { var bv = document.getElementById('badge-ver'); if (bv) bv.textContent = VER_FRONT; } catch (e) {}
 majEquipe(); majSaisieC2();
 majBadgeAuth(); majBadgeAuto(); verifierSession();
