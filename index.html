@@ -4009,6 +4009,7 @@ function envoyerMessageWaReel(c, inp, v) {
     var nomsPj = PJ_BROUILLON.map(function (p) { return p.nom; }).join(", ");
     if (v) c.fil.push({ qui: "agent", de: MOI, t: h, txt: v, canal: "WhatsApp", wa: true, st: "envoye", wamid: (wamids[0] || ""), pj: nomsPj || undefined, ts: new Date().toISOString() });   /* v106: wamid dédup · v121: ts · v143: pj */
     else PJ_BROUILLON.forEach(function (p, i) { c.fil.push({ qui: "agent", de: MOI, t: h, txt: "📎 " + p.nom, canal: "WhatsApp", wa: true, st: "envoye", wamid: (wamids[i] || ""), pj: p.nom, taille: tailleFmt(p.taille), ts: new Date().toISOString() }); });
+    if (rep.j.persiste === false) { c.fil.forEach(function(mm){ if (mm.wamid && wamids.indexOf(mm.wamid) >= 0) mm.nonPersiste = true; }); pushNotif("⚠ Message envoyé chez WhatsApp mais NON enregistré en local (panne Supabase) — bulle marquée ⚠, elle disparaîtra au rechargement"); } /* v201 */
     c.extrait = v || ("📎 " + nomsPj); c.lu = true; c.heure = h; c.delai = "à l'instant";
     c.dateLbl = dateLblDe(c, 0);
     marquerLecture(c);   /* v129 : envoyer = lu */
@@ -4066,7 +4067,7 @@ function envoyerModeleWa(nomModele) {
       }
       return;
     }
-    c.fil.push({ qui: "agent", de: MOI, t: h, txt: txtAff, canal: "WhatsApp", wa: true, st: "envoye", tpl: mo.nom, wamid: (rep.j.wamid || ""), ts: new Date().toISOString() });   /* v106 · v121: ts → remonte en haut */
+    c.fil.push({ qui: "agent", de: MOI, t: h, txt: txtAff, canal: "WhatsApp", wa: true, st: "envoye", tpl: mo.nom, wamid: (rep.j.wamid || ""), ts: new Date().toISOString(), nonPersiste: rep.j.persiste === false ? true : undefined });   /* v106 · v121 · v201 */
     c.extrait = txtAff; c.lu = true; c.heure = h; c.delai = "à l'instant";
     c.dateLbl = dateLblDe(c, 0);
     renduFil(); renduListe(); rafraichirFiche(); majBadgeNouveaux();
@@ -5109,7 +5110,7 @@ function renduFil() {
       b.title = "Message " + kc;
       if (RECH_FIL && (String(msg.suj || "") + " " + msg.txt).toLowerCase().indexOf(RECH_FIL.toLowerCase()) < 0) b.classList.add("sans"); else nbTrouves++;
 
-      b.innerHTML = '<div class="h"><span class="h-qui">'+auteurMsg(msg)+'</span> · '+msg.t+' '+(kc ? logoCanal(kc) : '')+cocheHtml(statutDe(msg, c.fil))+'</div>'+objetHtml(msg, RECH_FIL)+corpsMsgHtml(msg, RECH_FIL)+photoHtml(msg)+piecesHtml(msg)+expediteurHtml(msg) +
+      b.innerHTML = '<div class="h"><span class="h-qui">'+auteurMsg(msg)+'</span> · '+msg.t+' '+(kc ? logoCanal(kc) : '')+cocheHtml(statutDe(msg, c.fil))+(msg.nonPersiste?' <span style="color:#d97706;font-weight:700;font-size:10px;white-space:nowrap;" title="Envoyé chez WhatsApp mais NON enregistré en local (panne Supabase) : cette bulle disparaîtra au rechargement">⚠ non persisté</span>':'')+'</div>'+objetHtml(msg, RECH_FIL)+corpsMsgHtml(msg, RECH_FIL)+photoHtml(msg)+piecesHtml(msg)+expediteurHtml(msg) +
         (msg.pj ? (msg.img
             ? '<div class="mini" style="'+(msg.url ? 'background-image:url(' + msg.url + ');background-size:cover;' : '')+'">'+(msg.url ? "" : "🖼 " + msg.pj)+'</div>'
             : '<div class="pj">📎 <b>' + msg.pj + '</b> · ' + msg.taille + '</div>')
@@ -5153,7 +5154,7 @@ function renduFil() {
       b.title = "Message " + kc;
       if (RECH_FIL && (String(msg.suj || "") + " " + msg.txt).toLowerCase().indexOf(RECH_FIL.toLowerCase()) < 0) b.classList.add("sans"); else nbTrouves++;
       var qui = auteurMsg(msg) + (msg.qui === "client" ? " · " + e.nom : "");
-      b.innerHTML = '<div class="h"><span class="h-qui">' + qui + '</span> · ' + msg.t + ' ' + (kc ? logoCanal(kc) : '') + cocheHtml(statutDe(msg, e.fil)) + '</div>' + objetHtml(msg, RECH_FIL) + corpsMsgHtml(msg, RECH_FIL) + photoHtml(msg) + piecesHtml(msg) + expediteurHtml(msg) +
+      b.innerHTML = '<div class="h"><span class="h-qui">' + qui + '</span> · ' + msg.t + ' ' + (kc ? logoCanal(kc) : '') + cocheHtml(statutDe(msg, e.fil))+(msg.nonPersiste?' <span style="color:#d97706;font-weight:700;font-size:10px;white-space:nowrap;" title="Envoyé chez WhatsApp mais NON enregistré en local (panne Supabase) : cette bulle disparaîtra au rechargement">⚠ non persisté</span>':'') + '</div>' + objetHtml(msg, RECH_FIL) + corpsMsgHtml(msg, RECH_FIL) + photoHtml(msg) + piecesHtml(msg) + expediteurHtml(msg) +
         (msg.img ? '<div class="mini">📷 photo</div>' : '');
       m.appendChild(b);
     });
@@ -5228,7 +5229,7 @@ function renduFilEntreprise(e) {
     b.title = "Message " + kc;
     if (RECH_FIL && (String(it.msg.suj || "") + " " + it.msg.txt).toLowerCase().indexOf(RECH_FIL.toLowerCase()) < 0) b.classList.add("sans"); else nbTrouves++;
     var qui = auteurMsg(it.msg) + (it.msg.qui === "client" ? " · " + it.conv.nom : "");
-    b.innerHTML = '<div class="h"><span class="h-qui">' + qui + '</span> · ' + it.msg.t + ' ' + (kc ? logoCanal(kc) : '') + cocheHtml(statutDe(it.msg, it.conv.fil)) + '</div>' + objetHtml(it.msg, RECH_FIL) + corpsMsgHtml(it.msg, RECH_FIL) + expediteurHtml(it.msg) +
+    b.innerHTML = '<div class="h"><span class="h-qui">' + qui + '</span> · ' + it.msg.t + ' ' + (kc ? logoCanal(kc) : '') + cocheHtml(statutDe(it.msg, it.conv.fil))+(it.msg.nonPersiste?' <span style="color:#d97706;font-weight:700;font-size:10px;white-space:nowrap;" title="Envoyé chez WhatsApp mais NON enregistré en local (panne Supabase) : cette bulle disparaîtra au rechargement">⚠ non persisté</span>':'') + '</div>' + objetHtml(it.msg, RECH_FIL) + corpsMsgHtml(it.msg, RECH_FIL) + expediteurHtml(it.msg) +
       (it.msg.pj ? (it.msg.img
           ? '<div class="mini" style="'+(it.msg.url ? 'background-image:url(' + it.msg.url + ');background-size:cover;' : '')+'">'+(it.msg.url ? "" : "🖼 " + it.msg.pj)+'</div>'
           : '<div class="pj">📎 <b>' + it.msg.pj + '</b> · ' + it.msg.taille + '</div>')
@@ -7691,7 +7692,7 @@ function notifierSysteme(convs) {
    ex. superviseur sur son propre n°) n'est plus écrasé par le contact
    principal de la société accroché au mauvais téléphone, et le nom de ligne
    vient de la colonne « Contact principal » du Sheet. */
-var VER_FRONT = 'v200 · Koenig · FILTRES-VISIBLES';
+var VER_FRONT = 'v201 · Koenig · PERSISTE-1';
 try { var bv = document.getElementById('badge-ver'); if (bv) bv.textContent = VER_FRONT; } catch (e) {}
 majEquipe(); majSaisieC2();
 majBadgeAuth(); majBadgeAuto(); verifierSession();

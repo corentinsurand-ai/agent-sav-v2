@@ -281,6 +281,7 @@ module.exports = async function handler(req, res) {
 
   var wamids = [];
   var echecs = 0;
+  var persisteEchec = false;   /* v201 PERSISTE-1 */
   for (var ie = 0; ie < envois.length; ie++) {
     var ev = envois[ie];
     var rep, corpsRep = '';
@@ -316,10 +317,22 @@ module.exports = async function handler(req, res) {
       continue;
     }
     wamids.push(wamid);
-    // Enregistrement côté wa_messages (sens sortant) — best effort : l'envoi a
-    // RÉUSSI, une panne Supabase ne doit pas faire échouer la réponse.
-    try {
-      await fetch(urlSupabase('wa_messages', 'on_conflict=wamid'), {
+    // Enregistrement côté wa_messages (sens sortant) — v201 PERSISTE-1 :
+    // l'envoi a RÉUSSI chez Meta, on VÉRIFIE que l'insert aboutit (+1 retry),
+    // sinon le message apparaît « envoyé » puis disparaît au rechargement.
+    var ligneMsg = [{
+      wa_id: d,
+      nom_profil: null,
+      texte: ev.texte,
+      type: ev.type,
+      wamid: wamid,
+      brut: { envoye_par: 'plateforme-c2', sender_nom: prenomEnvoi || null, _media: ev.media || undefined, meta: j },
+      recu_a: new Date().toISOString(),
+      sens: 'sortant',
+      statut_reception: 'sent'
+    }];
+    function postMsg() {
+      return fetch(urlSupabase('wa_messages', 'on_conflict=wamid'), {
         method: 'POST',
         headers: {
           'apikey': env('SUPABASE_SERVICE_KEY'),
@@ -328,20 +341,26 @@ module.exports = async function handler(req, res) {
           'Prefer': 'resolution=ignore-duplicates,return=minimal',
           'Content-Profile': SCHEMA
         },
-        body: JSON.stringify([{
-          wa_id: d,
-          nom_profil: null,
-          texte: ev.texte,
-          type: ev.type,
-          wamid: wamid,
-          brut: { envoye_par: 'plateforme-c2', sender_nom: prenomEnvoi || null, _media: ev.media || undefined, meta: j },
-          recu_a: new Date().toISOString(),
-          sens: 'sortant',
-          statut_reception: 'sent'
-        }])
+        body: JSON.stringify(ligneMsg)
       });
+    }
+    try {
+      var insR = await postMsg();
+      if (!insR.ok) {
+        var errB = '';
+        try { errB = (await insR.text()).substring(0, 300); } catch (e) {}
+        await new Promise(function (rr) { setTimeout(rr, 600); });
+        insR = await postMsg();
+        if (!insR.ok) {
+          var errB2 = '';
+          try { errB2 = (await insR.text()).substring(0, 300); } catch (e) {}
+          persisteEchec = true;
+          await journaliser('wa_send : envoi OK mais enregistrement echoue HTTP ' + insR.status, { tel: d, wamid: wamid, detail: (errB + ' | ' + errB2).substring(0, 500) });
+        }
+      }
     } catch (e) {
-      await journaliser('wa_send : envoi OK mais enregistrement echoue', { tel: d, wamid: wamid });
+      persisteEchec = true;
+      await journaliser('wa_send : envoi OK mais enregistrement echoue', { tel: d, wamid: wamid, erreur: String((e && e.message) || e) });
     }
   }
 
@@ -349,5 +368,5 @@ module.exports = async function handler(req, res) {
     return res.status(502).json({ ok: false, erreur: 'Meta inaccessible ou tous les envois ont echoue' });
   }
   await journaliser('wa_send : message(s) envoye(s) a ' + d, { wamids: wamids, tel: d, pj: pj.length });
-  return res.status(200).json({ ok: true, brique: 'C2', version: VERSION, wamid: wamids[0], wamids: wamids, medias: pj.length, echecs: echecs, statut: 'envoye' });
+  return res.status(200).json({ ok: true, brique: 'C2', version: VERSION, wamid: wamids[0], wamids: wamids, medias: pj.length, echecs: echecs, statut: 'envoye', persiste: !persisteEchec });  /* v201 */
 };
