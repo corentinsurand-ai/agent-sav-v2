@@ -2002,10 +2002,8 @@ function sigApercuMaj() {
   var ap = document.getElementById("sig-apercu");
   if (ap) ap.innerHTML = corpsHtmlEmail("Voici un aperçu du message que recevra le client…", sigLireChamps());
 }
-  var s = SIGNATURE;
 function renduOngletSignature() {
-
-
+  var s = SIGNATURE;   /* v203 SIG-MENU-FIX : lu ici (et non plus au niveau global avant l'init de SIGNATURE) */
   var corps = document.getElementById("bo-corps");
   corps.innerHTML =
     '<div style="padding:14px 18px;max-height:100%;overflow:auto;">' +
@@ -7714,7 +7712,7 @@ function notifierSysteme(convs) {
    ex. superviseur sur son propre n°) n'est plus écrasé par le contact
    principal de la société accroché au mauvais téléphone, et le nom de ligne
    vient de la colonne « Contact principal » du Sheet. */
-var VER_FRONT = 'v202 · Koenig · OUTBOX-NO-LOSS';
+var VER_FRONT = 'v203 · Koenig · SIG-MENU-FIX';
 try { var bv = document.getElementById('badge-ver'); if (bv) bv.textContent = VER_FRONT; } catch (e) {}
 majEquipe(); majSaisieC2();
 majBadgeAuth(); majBadgeAuto(); verifierSession();
@@ -7723,6 +7721,7 @@ renduListe(); renduFil(); renduMesCycles(); initVolets(); majBadgeNouveaux(); ma
 </script>
 </body>
 </html>
+
 
 
 
